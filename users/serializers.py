@@ -45,7 +45,21 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = CustomUser
-        fields = ('id', 'email', 'first_name', 'last_name', 'is_active')
-        read_only_fields = ('id', 'is_active')
+        fields = (
+            'id',
+            'username',
+            'email',
+            'first_name',
+            'last_name',
+            'employee_id',
+            'unit',
+            'department',
+            'grade',
+            'position',
+            'phone',
+            'is_active',
+            'is_verified'
+        )
+        read_only_fields = ('id', 'is_active', 'is_verified')  # These fields shouldn't be modified via regular update
 
     

@@ -62,4 +62,12 @@ class UserSerializer(serializers.ModelSerializer):
         )
         read_only_fields = ('id', 'is_active', 'is_verified')  # These fields shouldn't be modified via regular update
 
-    
+
+class LoginSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+    password = serializers.CharField(
+        style={'input_type': 'password'},
+        write_only=True
+    )
+
+

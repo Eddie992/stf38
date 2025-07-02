@@ -24,6 +24,13 @@ class TimeSeriesSerializer(serializers.ModelSerializer):
         """
         for attr, value in validated_data.items():
             setattr(instance, attr, value)
+
+        start_time = validated_data.get('start_time', instance.start_time)
+        end_time = validated_data.get('end_time', instance.end_time)
+       
+        if start_time and end_time:
+            instance.hours_worked = self.calculate_hours_worked(start_time, end_time)
+
         instance.save()
         return instance
     

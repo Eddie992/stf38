@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from .models import TimeSeries
+from datetime import datetime, date
 
 class TimeSeriesSerializer(serializers.ModelSerializer):
     class Meta:
@@ -25,3 +26,11 @@ class TimeSeriesSerializer(serializers.ModelSerializer):
             setattr(instance, attr, value)
         instance.save()
         return instance
+    
+    def calculate_hours_worked(self, start_time, end_time):
+        """
+        Calculate the hours worked based on start and end times.
+        """
+        if start_time and end_time:
+            delta = datetime.combine(date.min, end_time) - datetime.combine(date.min, start_time)
+            return delta.total_seconds() / 3600

@@ -8,7 +8,13 @@ class TimeSeries(models.Model):
     start_time = models.TimeField(blank=True, null=True)
     end_time = models.TimeField(blank=True, null=True)
     hours_worked = models.DecimalField(max_digits=5, decimal_places=2, blank=True, null=True)
-    tasks_accomplished = models.TextField(blank=True, null=True)
 
     def __str__(self):
-        return f"{self.user} - {self.date} - {self.hours_worked} hours" 
+        return f"{self.user} - {self.date} - {self.hours_worked} hours worked" 
+    
+class TasksAccomplished(models.Model):
+    time_series = models.OneToOneField(TimeSeries, on_delete=models.CASCADE, related_name='tasks')
+    task_description = models.TextField(null=True, blank=True)
+
+    def __str__(self):
+        return f"Task for {self.time_series.user} on {self.task_date}: {self.task_description}"

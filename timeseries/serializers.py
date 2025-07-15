@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import TimeSeries
+from .models import TimeSeries, TasksAccomplished
 from datetime import datetime, date
 
 class TimeSeriesSerializer(serializers.ModelSerializer):
@@ -41,3 +41,18 @@ class TimeSeriesSerializer(serializers.ModelSerializer):
         if start_time and end_time:
             delta = datetime.combine(date.min, end_time) - datetime.combine(date.min, start_time)
             return delta.total_seconds() / 3600
+        
+class TasksAccomplishedSerializer(serializers.ModelSerializer):
+    time_series = serializers.PrimaryKeyRelatedField(queryset=TimeSeries.objects.all(), required=False)
+    class Meta:
+        model = TasksAccomplished
+        fields = ('__all__')
+
+    def create(self, validated_data):
+        """
+        Create a new TasksAccomplished instance with the validated data.
+        The time_series field is set to the current TimeSeries instance from the context.
+        """
+        time_series = self.context['time_series']
+        validated_data['time_series'] = time_series
+        return super().create(validated_data)

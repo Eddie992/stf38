@@ -1,4 +1,6 @@
-from django.shortcuts import render
+from django.shortcuts import render, get_object_or_404
+from django.utils import timezone
+from datetime import date
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -6,7 +8,7 @@ from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from .serializers import TimeSeriesSerializer, TasksAccomplishedSerializer
 from .models import TimeSeries
-from django.shortcuts import get_object_or_404
+
 
 # Create your views here.
 class ClockInView(APIView):
@@ -16,9 +18,25 @@ class ClockInView(APIView):
     """
     authentication_classes = [JWTAuthentication]
     permission_classes = [IsAuthenticated]
-
     def post(self, request):
-        serializer = TimeSeriesSerializer(data=request.data, context={'request': request})
+        today = date.today()
+        current_time = timezone.now().time()
+        
+        # Check if user already clocked in today
+        existing_record = TimeSeries.objects.filter(user=request.user, date=today).first()
+        if existing_record:
+            return Response({
+                'error': 'You have already clocked in today.',
+                'time_series': TimeSeriesSerializer(existing_record).data
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Create new time series record
+        data = {
+            'date': today,
+            'start_time': current_time
+        }
+        
+        serializer = TimeSeriesSerializer(data=data, context={'request': request})
         if serializer.is_valid():
             time_series = serializer.save()
             return Response({
@@ -36,15 +54,116 @@ class ClockOutView(APIView):
     permission_classes = [IsAuthenticated]
     
     def post(self, request):
-        serializer = TimeSeriesSerializer(data=request.data, context={'request': request})
-        if serializer.is_valid():
-            time_record = get_object_or_404(TimeSeries, user=request.user, date=request.data.get('date'))
-            serializer.update(time_record, serializer.validated_data)
+        today = date.today()
+        current_time = timezone.now().time()
+        
+        try:
+            time_record = TimeSeries.objects.get(user=request.user, date=today)
+            time_record.end_time = current_time
+            
+            # Calculate hours worked
+            if time_record.start_time and time_record.end_time:
+                from datetime import datetime
+                start_dt = datetime.combine(today, time_record.start_time)
+                end_dt = datetime.combine(today, time_record.end_time)
+                delta = end_dt - start_dt
+                time_record.hours_worked = delta.total_seconds() / 3600
+            
+            time_record.save()
+            
             return Response({
                 'message': 'Clock-out successful',
                 'time_series': TimeSeriesSerializer(time_record).data
             }, status=status.HTTP_200_OK)
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            
+        except TimeSeries.DoesNotExist:
+            return Response({
+                'error': 'No active clock-in record found for today.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+class StartBreakView(APIView):
+    """
+    View to handle start break functionality.
+    Requires authentication.
+    """
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request):
+        today = date.today()
+        
+        try:
+            time_record = TimeSeries.objects.get(user=request.user, date=today)
+            time_record.break_start_time = timezone.now().time()
+            time_record.save()
+            
+            return Response({
+                'message': 'Break started successfully',
+                'time_series': TimeSeriesSerializer(time_record).data
+            }, status=status.HTTP_200_OK)
+            
+        except TimeSeries.DoesNotExist:
+            return Response({
+                'error': 'You must clock in before starting a break.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+class MyRecordsView(APIView):
+    """
+    View to get employee's own time records.
+    Requires authentication.
+    """
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [IsAuthenticated]
+    def get(self, request):
+        user = request.user
+        records = TimeSeries.objects.filter(user=user)
+        
+        # Order by date descending
+        records = records.order_by('-date')
+        
+        # Date range filtering
+        date_param = request.query_params.get('date')
+        start_date = request.query_params.get('start_date')
+        end_date = request.query_params.get('end_date')
+        
+        if date_param:
+            # Exact date match
+            records = records.filter(date=date_param)
+        else:
+            # Range filtering
+            if start_date:
+                records = records.filter(date__gte=start_date)
+            if end_date:
+                records = records.filter(date__lte=end_date)
+            
+        serializer = TimeSeriesSerializer(records, many=True)
+        return Response(serializer.data, status=status.HTTP_200_OK)     
+
+class EndBreakView(APIView):
+    """
+    View to handle end break functionality.
+    Requires authentication.
+    """
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request):
+        today = date.today()
+        
+        try:
+            time_record = TimeSeries.objects.get(user=request.user, date=today)
+            time_record.break_end_time = timezone.now().time()
+            time_record.save()
+            
+            return Response({
+                'message': 'Break ended successfully',
+                'time_series': TimeSeriesSerializer(time_record).data
+            }, status=status.HTTP_200_OK)
+            
+        except TimeSeries.DoesNotExist:
+            return Response({
+                'error': 'No active time record found.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
     
 class TaskAccomplishedView(APIView):
     """
@@ -53,7 +172,6 @@ class TaskAccomplishedView(APIView):
     """
     authentication_classes = [JWTAuthentication]
     permission_classes = [IsAuthenticated]
-
     def post(self, request):
         time_series_id = request.data.get('time_series_id')
         if not time_series_id:

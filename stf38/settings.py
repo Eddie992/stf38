@@ -51,6 +51,8 @@ INSTALLED_APPS = [
     # Local apps
     'users.apps.UsersConfig',
     'timeseries.apps.TimeseriesConfig',
+    'information.apps.InformationConfig',
+    'tasks.apps.TasksConfig',
 ]
 
 # REST Framework settings

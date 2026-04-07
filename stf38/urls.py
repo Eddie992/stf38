@@ -21,4 +21,6 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/user/', include('users.urls')),
     path('api/timeseries/', include('timeseries.urls')),
+    path('api/information/', include('information.urls')),
+    path('api/tasks/', include('tasks.urls')),
 ]

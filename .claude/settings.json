@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//d/coding/eminari/stf-38/frontend-react/src/pages/**)",
+      "Read(//d/coding/eminari/stf-38/frontend-react/src/components/**)",
+      "Read(//d/coding/eminari/stf-38/frontend-react/src/context/**)",
+      "Read(//d/coding/eminari/stf-38/frontend-react/src/api/**)",
+      "Read(//d/coding/eminari/stf-38/frontend-react/src/**)",
+      "Bash(python manage.py test timeseries users information tasks --verbosity=2)",
+      "Read(//d/coding/eminari/stf-38/**)"
+    ],
+    "additionalDirectories": [
+      "d:\\coding\\eminari\\stf-38\\frontend-react\\src\\components\\common",
+      "d:\\coding\\eminari\\stf-38\\frontend-react\\src\\api",
+      "d:\\coding\\eminari\\stf-38\\frontend-react\\src\\context"
+    ]
+  }
+}

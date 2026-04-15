@@ -1,3 +1,4 @@
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -51,11 +52,10 @@ class CommunicationListCreateView(APIView):
         except Exception:
             pass
 
-        from django.db.models import Q
         qs = Communication.objects.filter(
             Q(scope=Communication.SCOPE_COMPANY) |
             Q(scope=Communication.SCOPE_DEPARTMENT, department=user_dept)
-        )
+        ).select_related('author')
         serializer = CommunicationSerializer(qs, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
 

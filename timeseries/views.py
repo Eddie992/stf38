@@ -1,10 +1,10 @@
-from django.shortcuts import render, get_object_or_404
+from datetime import date, datetime
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from datetime import date
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.permissions import IsAuthenticated
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from .serializers import TimeSeriesSerializer, TasksAccomplishedSerializer
 from .models import TimeSeries
@@ -56,30 +56,65 @@ class ClockOutView(APIView):
     def post(self, request):
         today = date.today()
         current_time = timezone.now().time()
-        
+
         try:
             time_record = TimeSeries.objects.get(user=request.user, date=today)
-            time_record.end_time = current_time
-            
-            # Calculate hours worked
-            if time_record.start_time and time_record.end_time:
-                from datetime import datetime
-                start_dt = datetime.combine(today, time_record.start_time)
-                end_dt = datetime.combine(today, time_record.end_time)
-                delta = end_dt - start_dt
-                time_record.hours_worked = delta.total_seconds() / 3600
-            
-            time_record.save()
-            
-            return Response({
-                'message': 'Clock-out successful',
-                'time_series': TimeSeriesSerializer(time_record).data
-            }, status=status.HTTP_200_OK)
-            
         except TimeSeries.DoesNotExist:
-            return Response({
-                'error': 'No active clock-in record found for today.'
-            }, status=status.HTTP_400_BAD_REQUEST)
+            return Response(
+                {'error': 'No active clock-in record found for today.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if time_record.end_time is not None:
+            return Response(
+                {'error': 'You have already clocked out today.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # --- Early clock-out guard ---
+        if time_record.start_time:
+            start_dt        = datetime.combine(today, time_record.start_time)
+            provisional_end = datetime.combine(today, current_time)
+            delta           = provisional_end - start_dt
+
+            if time_record.break_start_time and time_record.break_end_time:
+                break_start_dt = datetime.combine(today, time_record.break_start_time)
+                break_end_dt   = datetime.combine(today, time_record.break_end_time)
+                delta -= (break_end_dt - break_start_dt)
+
+            hours_so_far = delta.total_seconds() / 3600
+
+            if hours_so_far < 8 and not request.data.get('confirm'):
+                return Response({
+                    'requires_confirmation': True,
+                    'hours_so_far': round(hours_so_far, 2),
+                    'message': (
+                        f"You have only worked {round(hours_so_far, 2)} hours. "
+                        "Are you sure you want to clock out?"
+                    ),
+                }, status=status.HTTP_200_OK)
+
+        # --- Proceed with clock-out ---
+        time_record.end_time = current_time
+
+        if time_record.start_time:
+            start_dt = datetime.combine(today, time_record.start_time)
+            end_dt   = datetime.combine(today, time_record.end_time)
+            delta    = end_dt - start_dt
+
+            if time_record.break_start_time and time_record.break_end_time:
+                break_start_dt = datetime.combine(today, time_record.break_start_time)
+                break_end_dt   = datetime.combine(today, time_record.break_end_time)
+                delta -= (break_end_dt - break_start_dt)
+
+            time_record.hours_worked = delta.total_seconds() / 3600
+
+        time_record.save()
+
+        return Response({
+            'message': 'Clock-out successful',
+            'time_series': TimeSeriesSerializer(time_record).data
+        }, status=status.HTTP_200_OK)
 class StartBreakView(APIView):
     """
     View to handle start break functionality.
@@ -93,18 +128,25 @@ class StartBreakView(APIView):
         
         try:
             time_record = TimeSeries.objects.get(user=request.user, date=today)
-            time_record.break_start_time = timezone.now().time()
-            time_record.save()
-            
-            return Response({
-                'message': 'Break started successfully',
-                'time_series': TimeSeriesSerializer(time_record).data
-            }, status=status.HTTP_200_OK)
-            
         except TimeSeries.DoesNotExist:
-            return Response({
-                'error': 'You must clock in before starting a break.'
-            }, status=status.HTTP_400_BAD_REQUEST)
+            return Response(
+                {'error': 'You must clock in before starting a break.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if time_record.break_start_time is not None:
+            return Response(
+                {'error': 'A break is already in progress.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        time_record.break_start_time = timezone.now().time()
+        time_record.save()
+
+        return Response({
+            'message': 'Break started successfully',
+            'time_series': TimeSeriesSerializer(time_record).data
+        }, status=status.HTTP_200_OK)
 
 class MyRecordsView(APIView):
     """
@@ -151,18 +193,31 @@ class EndBreakView(APIView):
         
         try:
             time_record = TimeSeries.objects.get(user=request.user, date=today)
-            time_record.break_end_time = timezone.now().time()
-            time_record.save()
-            
-            return Response({
-                'message': 'Break ended successfully',
-                'time_series': TimeSeriesSerializer(time_record).data
-            }, status=status.HTTP_200_OK)
-            
         except TimeSeries.DoesNotExist:
-            return Response({
-                'error': 'No active time record found.'
-            }, status=status.HTTP_400_BAD_REQUEST)
+            return Response(
+                {'error': 'No active time record found.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not time_record.break_start_time:
+            return Response(
+                {'error': 'No break has been started.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if time_record.break_end_time is not None:
+            return Response(
+                {'error': 'Break has already ended.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        time_record.break_end_time = timezone.now().time()
+        time_record.save()
+
+        return Response({
+            'message': 'Break ended successfully',
+            'time_series': TimeSeriesSerializer(time_record).data
+        }, status=status.HTTP_200_OK)
         
     
 class TaskAccomplishedView(APIView):
@@ -176,7 +231,7 @@ class TaskAccomplishedView(APIView):
         time_series_id = request.data.get('time_series_id')
         if not time_series_id:
             return Response({'error': 'time_series_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
-        time_series = get_object_or_404(TimeSeries, id=time_series_id)
+        time_series = get_object_or_404(TimeSeries, id=time_series_id, user=request.user)
         serializer = TasksAccomplishedSerializer(data=request.data, context={'time_series': time_series})
         if serializer.is_valid():
             task = serializer.save()

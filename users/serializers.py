@@ -43,10 +43,15 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
 class UserProfileUpdateSerializer(serializers.ModelSerializer):
     role = serializers.ChoiceField(choices=EmployeeProfile.ROLES, required=True)
     reporting_to = serializers.PrimaryKeyRelatedField(
-        queryset=EmployeeProfile.objects.filter(role='supervisor'),
-        required=False, 
-        allow_null=True
+        queryset=EmployeeProfile.objects.none(),
+        required=False,
+        allow_null=True,
     )
+
+    def get_fields(self):
+        fields = super().get_fields()
+        fields['reporting_to'].queryset = EmployeeProfile.objects.filter(role='supervisor')
+        return fields
     # User fields
     first_name = serializers.CharField(source='user.first_name', required=False)
     last_name = serializers.CharField(source='user.last_name', required=False)
@@ -55,7 +60,7 @@ class UserProfileUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = EmployeeProfile
         fields = (
-            'role', 'reporting_to', 'department', 'position', 'unit', 'grade', 'employee_id',
+            'role', 'reporting_to', 'department', 'position', 'unit', 'grade',
             'first_name', 'last_name', 'phone', 'date_of_birth'
         )
     def update(self, instance, validated_data):

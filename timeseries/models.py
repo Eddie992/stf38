@@ -19,4 +19,4 @@ class TasksAccomplished(models.Model):
     task_description = models.TextField(null=True, blank=True)
 
     def __str__(self):
-        return f"Task for {self.time_series.user} on {self.task_date}: {self.task_description}"
+        return f"Task for {self.time_series.user} on {self.time_series.date}: {self.task_description}"

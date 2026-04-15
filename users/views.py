@@ -1,4 +1,3 @@
-from django.shortcuts import render
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -31,18 +30,35 @@ class UserDetailView(APIView):
     def get_user_object(self, user_id):
         User = get_user_model()
         return get_object_or_404(User, id=user_id)
+    def _check_permission(self, request, user_id):
+        is_admin = getattr(getattr(request.user, 'employee_profile', None), 'role', None) == 'admin'
+        if request.user.id != user_id and not is_admin:
+            return Response({'error': 'Unauthorized.'}, status=status.HTTP_403_FORBIDDEN)
+        return None
+
     def get(self, request, user_id):
+        denied = self._check_permission(request, user_id)
+        if denied:
+            return denied
         user = self.get_user_object(user_id)
         serializer = UserSerializer(user)
         return Response(serializer.data, status=status.HTTP_200_OK)
+
     def put(self, request, user_id):
+        denied = self._check_permission(request, user_id)
+        if denied:
+            return denied
         user = self.get_user_object(user_id)
         serializer = UserSerializer(user, data=request.data, partial=True)
         if serializer.is_valid():
             serializer.save()
             return Response(serializer.data, status=status.HTTP_200_OK)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
     def delete(self, request, user_id):
+        denied = self._check_permission(request, user_id)
+        if denied:
+            return denied
         user = self.get_user_object(user_id)
         user_data = UserSerializer(user).data
         user.delete()
@@ -104,18 +120,18 @@ class UserProfileUpdateView(APIView):
         serializer = UserProfileUpdateSerializer(profile, data=request.data, partial=True)
         
         if serializer.is_valid():
-            # Apply Supervisor Auto-Approval Logic
             role = serializer.validated_data.get('role', profile.role)
-            
+
+            if role == 'admin':
+                return Response(
+                    {'error': 'Admin role cannot be self-assigned.'},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
             if role == 'supervisor':
-                # Supervisors are auto-approved
                 serializer.save(is_approved=True, rejection_feedback=None)
-            elif role == 'employee':
-                # Keep pending, but clear any previous rejection feedback so the
-                # PendingApproval page shows "Awaiting Review" instead of "Changes Requested"
-                serializer.save(is_approved=False, rejection_feedback=None)
             else:
-                serializer.save()
+                serializer.save(is_approved=False, rejection_feedback=None)
                 
             # Return full user data to update frontend context
             return Response({
@@ -136,8 +152,7 @@ class PendingSubordinatesView(APIView):
         pending_users = EmployeeProfile.objects.filter(
             reporting_to=request.user.employee_profile,
             is_approved=False
-        )
-        # Use UserSerializer for the underlying User objects
+        ).select_related('user')
         queryset = [p.user for p in pending_users]
         serializer = UserSerializer(queryset, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)

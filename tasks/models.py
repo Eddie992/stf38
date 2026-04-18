@@ -7,12 +7,14 @@ class Task(models.Model):
     STATUS_DONE        = 'done'
     STATUS_BLOCKED     = 'blocked'
     STATUS_PAUSED      = 'paused'
+    STATUS_ARCHIVED    = 'archived'
 
     STATUS_CHOICES = [
         (STATUS_IN_PROGRESS, 'In Progress'),
         (STATUS_DONE,        'Done'),
         (STATUS_BLOCKED,     'Blocked'),
         (STATUS_PAUSED,      'Paused'),
+        (STATUS_ARCHIVED,    'Archived'),
     ]
 
     title       = models.CharField(max_length=255)
@@ -48,11 +50,14 @@ class Task(models.Model):
     def __str__(self):
         return f"[{self.get_status_display()}] {self.title}"
 
-    # Automatically stamp completed_date when status flips to "done"
+    # Automatically stamp completed_date when status flips to "done".
+    # Archiving preserves the existing completed_date.
     def save(self, *args, **kwargs):
         from django.utils import timezone
         if self.status == self.STATUS_DONE and self.completed_date is None:
             self.completed_date = timezone.now()
+        elif self.status == self.STATUS_ARCHIVED:
+            pass  # keep completed_date intact
         elif self.status != self.STATUS_DONE:
             self.completed_date = None
         super().save(*args, **kwargs)

@@ -11,5 +11,9 @@ BE_PORT=8038 FE_PORT=5138 ./run-local.sh    # if those ports are taken
 ./run-local.sh --reseed                     # regenerate demo data
 ```
 
-Demo accounts (password `Demo1234!`): `admin@`, `sup.eng@`, `sup.ops@`, `emp1@`..`emp4@`, `pending@` (all `@demo.stf38.local`).
-Seed command: `python manage.py seed_demo [--reset]`. It only touches `@demo.stf38.local` accounts.
+Demo accounts (password `123456` for all):
+
+- Employee: `employee@demo.com`
+- Supervisor: `supervisor@demo.com` (manages employee@demo.com)
+- Others: `admin@`, `sup.ops@`, `emp2@`..`emp4@`, `pending@` (all `@demo.stf38.local`)
+Seed command: `python manage.py seed_demo [--reset]`. It only touches the demo accounts above.

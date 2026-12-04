@@ -5,18 +5,18 @@ from rest_framework.test import APIClient
 from information.models import Communication
 from tasks.models import Task
 from timeseries.models import TimeSeries
-from users.management.commands.seed_demo import DEMO_DOMAIN, DEMO_PASSWORD, PEOPLE
+from users.management.commands.seed_demo import PEOPLE, demo_users
 from users.models import CustomUser
 
 
 class SeedDemoTests(TestCase):
     def test_seed_creates_all_roles_and_data(self):
         call_command("seed_demo", stdout=open("/dev/null", "w"))
-        demo = CustomUser.objects.filter(email__endswith="@" + DEMO_DOMAIN)
+        demo = demo_users()
         self.assertEqual(demo.count(), len(PEOPLE))
         roles = set(demo.values_list("employee_profile__role", flat=True))
         self.assertEqual(roles, {"admin", "supervisor", "employee"})
-        self.assertFalse(CustomUser.objects.get(email="pending@" + DEMO_DOMAIN).employee_profile.is_approved)
+        self.assertFalse(CustomUser.objects.get(email="pending@demo.stf38.local").employee_profile.is_approved)
         self.assertTrue(TimeSeries.objects.exists())
         self.assertTrue(all(ts.hours_worked > 0 for ts in TimeSeries.objects.all()))
         self.assertEqual(Task.objects.count(), 6)
@@ -29,12 +29,24 @@ class SeedDemoTests(TestCase):
         call_command("seed_demo", stdout=out)
         self.assertEqual(counts, (CustomUser.objects.count(), TimeSeries.objects.count(), Task.objects.count()))
 
-    def test_demo_accounts_can_log_in(self):
+    def test_memorable_demo_logins(self):
         call_command("seed_demo", stdout=open("/dev/null", "w"))
-        res = APIClient().post("/api/user/login/", {"email": "emp1@" + DEMO_DOMAIN, "password": DEMO_PASSWORD}, format="json")
-        self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.data["user"]["role"], "employee")
-        self.assertTrue(res.data["user"]["is_approved"])
+        for email, role in (("employee@demo.com", "employee"), ("supervisor@demo.com", "supervisor")):
+            res = APIClient().post("/api/user/login/", {"email": email, "password": "123456"}, format="json")
+            self.assertEqual(res.status_code, 200, email)
+            self.assertEqual(res.data["user"]["role"], role)
+            self.assertTrue(res.data["user"]["is_approved"])
+
+    def test_employee_reports_to_supervisor(self):
+        call_command("seed_demo", stdout=open("/dev/null", "w"))
+        emp = CustomUser.objects.get(email="employee@demo.com").employee_profile
+        self.assertEqual(emp.reporting_to.user.email, "supervisor@demo.com")
+
+    def test_reset_removes_override_accounts(self):
+        out = open("/dev/null", "w")
+        call_command("seed_demo", stdout=out)
+        call_command("seed_demo", "--reset", stdout=out)
+        self.assertEqual(CustomUser.objects.filter(email="employee@demo.com").count(), 1)
 
     def test_reset_leaves_non_demo_users_alone(self):
         CustomUser.objects.create_user(email="real@example.com", password="x", first_name="R", last_name="U")

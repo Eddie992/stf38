@@ -6,7 +6,7 @@ Usage:
 
 Idempotent: re-running updates the demo accounts in place and regenerates
 their clock records, tasks and communications. Only touches accounts whose
-email ends in DEMO_DOMAIN, so real local data is never affected.
+email ends in DEMO_DOMAIN or is in EMAIL_OVERRIDES, so real local data is never affected.
 """
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
@@ -14,6 +14,7 @@ import random
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
+from django.db.models import Q
 
 from information.models import Communication, DepartmentExtension
 from tasks.models import Task
@@ -21,7 +22,7 @@ from timeseries.models import TasksAccomplished, TimeSeries
 from users.models import CustomUser, EmployeeProfile
 
 DEMO_DOMAIN = "demo.stf38.local"
-DEMO_PASSWORD = "Demo1234!"
+DEMO_PASSWORD = "123456"  # demo only; set_password bypasses validators
 HISTORY_DAYS = 14
 
 # (key, first, last, role, department, position, reports_to_key, approved)
@@ -46,8 +47,22 @@ WORK_NOTES = [
 ]
 
 
+# Short, memorable logins for the two accounts used in client demos.
+EMAIL_OVERRIDES = {
+    "sup.eng": "supervisor@demo.com",
+    "emp1": "employee@demo.com",
+}
+
+
 def email_for(key):
-    return f"{key}@{DEMO_DOMAIN}"
+    return EMAIL_OVERRIDES.get(key, f"{key}@{DEMO_DOMAIN}")
+
+
+def demo_users():
+    """Every account this command owns (and is allowed to delete)."""
+    return CustomUser.objects.filter(
+        Q(email__endswith="@" + DEMO_DOMAIN) | Q(email__in=EMAIL_OVERRIDES.values())
+    )
 
 
 class Command(BaseCommand):
@@ -61,7 +76,7 @@ class Command(BaseCommand):
     def handle(self, *args, **opts):
         rng = random.Random(opts["seed"])
         if opts["reset"]:
-            n, _ = CustomUser.objects.filter(email__endswith="@" + DEMO_DOMAIN).delete()
+            n, _ = demo_users().delete()
             self.stdout.write(f"Deleted {n} demo rows.")
 
         users = self._seed_users()

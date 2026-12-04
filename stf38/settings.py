@@ -78,8 +78,9 @@ REST_FRAMEWORK = {
         'rest_framework.throttling.UserRateThrottle',
     ],
     'DEFAULT_THROTTLE_RATES': {
-        'anon': '10/minute',
-        'user': '300/minute',
+        # Env-overridable so local demos can relax limits; prod defaults unchanged.
+        'anon': os.environ.get('DJANGO_THROTTLE_ANON', '10/minute'),
+        'user': os.environ.get('DJANGO_THROTTLE_USER', '300/minute'),
     },
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 50,

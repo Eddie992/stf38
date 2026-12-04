@@ -118,3 +118,4 @@ ENV/
 env/
 venv.bak/
 .env.bak/
+.demo-seeded

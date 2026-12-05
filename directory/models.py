@@ -2,6 +2,8 @@ from django.conf import settings
 from django.db import models
 from django.db.models.functions import Lower
 
+from .ranking import LEVEL_CHOICES, LEVEL_STAFF
+
 
 class Branch(models.Model):
     """A National Bank of Malawi service centre or agency."""
@@ -46,13 +48,17 @@ class BranchExtension(models.Model):
     position = models.CharField(max_length=255)
     extension = models.CharField(max_length=40)
     notes = models.CharField(max_length=255, blank=True, default='')
+    # Display order: level first (manager, leadership, staff), then sort_order
+    # (file order / officer's arrangement) within the level.
+    level = models.PositiveSmallIntegerField(choices=LEVEL_CHOICES, default=LEVEL_STAFF)
+    sort_order = models.PositiveIntegerField(default=0)
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
     )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        ordering = ['position']
+        ordering = ['level', 'sort_order', 'id']
         constraints = [
             models.UniqueConstraint(Lower('position'), 'branch', name='uniq_branch_position_ci'),
         ]

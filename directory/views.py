@@ -23,7 +23,10 @@ from .serializers import (
     ExtensionImportSerializer,
     OfficerSerializer,
 )
-from .services import apply_import, can_edit_branch, editable_branch_ids, is_directory_admin, plan_import
+from .ranking import LEVEL_LABELS, classify_level
+from .services import (
+    apply_import, can_edit_branch, editable_branch_ids, is_directory_admin, next_sort_order, plan_import, reorder,
+)
 
 log = logging.getLogger('directory')
 
@@ -104,9 +107,27 @@ class BranchExtensionListView(AuthedView):
             return FORBIDDEN
         ser = BranchExtensionSerializer(data=request.data, context={'branch': branch})
         ser.is_valid(raise_exception=True)
-        ser.save(branch=branch, updated_by=request.user)
+        level = ser.validated_data.get('level') or classify_level(ser.validated_data['position'])
+        ser.save(branch=branch, updated_by=request.user, level=level, sort_order=next_sort_order(branch))
         log.info('extension.create branch=%s user=%s position=%r', branch.id, request.user.id, ser.data['position'])
         return Response(ser.data, status=status.HTTP_201_CREATED)
+
+
+class BranchExtensionOrderView(AuthedView):
+    """PUT {"ids": [...]} with every extension id of the branch, in the new order."""
+
+    def put(self, request, pk):
+        branch = get_object_or_404(Branch, pk=pk)
+        if not can_edit_branch(request.user, branch):
+            return FORBIDDEN
+        ids = request.data.get('ids')
+        current = set(branch.extensions.values_list('id', flat=True))
+        if not isinstance(ids, list) or len(ids) != len(set(ids)) or set(ids) != current:
+            return Response({'error': 'ids must list every extension of this branch exactly once.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        reorder(branch, ids)
+        log.info('extension.reorder branch=%s user=%s', branch.id, request.user.id)
+        return Response(BranchExtensionSerializer(branch.extensions.all(), many=True).data)
 
 
 class BranchExtensionDetailView(AuthedView):
@@ -180,11 +201,11 @@ class BranchImportView(AuthedView):
 # Template + export (download current list, edit, re-upload)
 # ---------------------------------------------------------------------------
 
-HEADERS = ['Position', 'Extension', 'Notes']
+HEADERS = ['Position', 'Extension', 'Notes', 'Level']
 TEMPLATE_ROWS = [
-    ['Service Centre Manager', '2101', ''],
-    ['Operations Manager', '2102', ''],
-    ['Customer Service Desk', '2110', 'Front office'],
+    ['Service Centre Manager', '2101', '', 'Service Centre Manager'],
+    ['Operations Manager', '2102', '', 'Leadership'],
+    ['Customer Service Desk', '2110', 'Front office', 'Staff'],
 ]
 
 
@@ -209,7 +230,7 @@ def _file_response(rows, filename_base, fmt):
         cell.font = Font(bold=True)
     for row in rows:
         ws.append(row)
-    for col, width in zip('ABC', (40, 14, 30)):
+    for col, width in zip('ABCD', (40, 14, 30, 24)):
         ws.column_dimensions[col].width = width
     # Keep extensions as text so leading zeros survive.
     for cell in ws['B'][1:]:
@@ -233,7 +254,7 @@ class TemplateView(AuthedView):
 class BranchExportView(AuthedView):
     def get(self, request, pk):
         branch = get_object_or_404(Branch, pk=pk)
-        rows = [[e.position, e.extension, e.notes] for e in branch.extensions.all()]
+        rows = [[e.position, e.extension, e.notes, LEVEL_LABELS[e.level]] for e in branch.extensions.all()]
         fmt = request.query_params.get('type', 'xlsx')
         return _file_response(rows, f'{slugify(branch.name)}-extensions', fmt)
 

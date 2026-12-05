@@ -2,6 +2,7 @@ from rest_framework import serializers
 
 from .importer import EXTENSION_RE, MAX_EXTENSION_LEN, normalize_extension
 from .models import Branch, BranchExtension, ExtensionImport
+from .ranking import LEVEL_CHOICES, LEVEL_LABELS
 
 
 def _full_name(user):
@@ -28,14 +29,21 @@ class BranchListSerializer(serializers.ModelSerializer):
 
 class BranchExtensionSerializer(serializers.ModelSerializer):
     updated_by_name = serializers.SerializerMethodField()
+    # Optional on create: worked out from the title when left out.
+    level = serializers.ChoiceField(choices=LEVEL_CHOICES, required=False)
+    level_label = serializers.SerializerMethodField()
 
     class Meta:
         model = BranchExtension
-        fields = ('id', 'position', 'extension', 'notes', 'updated_by_name', 'updated_at')
-        read_only_fields = ('id', 'updated_by_name', 'updated_at')
+        fields = ('id', 'position', 'extension', 'notes', 'level', 'level_label', 'sort_order',
+                  'updated_by_name', 'updated_at')
+        read_only_fields = ('id', 'sort_order', 'updated_by_name', 'updated_at')
 
     def get_updated_by_name(self, obj):
         return _full_name(obj.updated_by)
+
+    def get_level_label(self, obj):
+        return LEVEL_LABELS.get(obj.level)
 
     def validate_position(self, value):
         value = ' '.join(value.split())

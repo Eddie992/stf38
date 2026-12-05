@@ -22,6 +22,27 @@ their ground (desk) phone extensions.
 
 Officers are assigned per branch from the branch card ("Manage") or Django admin.
 
+## Order of positions
+
+Each branch lists positions in three groups, always in this order:
+
+1. **Service Centre Manager**: "Service Centre/Center Manager", "Branch Manager", "Manager", "Branch Head" (an "Acting" one too)
+2. **Leadership**: titles with Manager, Head, Supervisor, Chief, Lead/Leader, Controller, Coordinator, Director or In-Charge, including Deputy/Assistant Service Centre Manager
+3. **Staff**: everyone else
+
+Rules live in `ranking.py` and are tested in `tests/test_ranking.py`.
+
+- The group is suggested from the title when a position is created and then stored
+  (`BranchExtension.level`), so an officer can correct it on Amend and it sticks,
+  including across re-uploads.
+- Inside a group, positions keep the file's order (`sort_order`). On merge uploads,
+  positions not in the file follow the file's rows in their current order.
+- Officers can move a position up/down inside its group
+  (`PUT branches/<id>/extensions/order/` with every id in the new order).
+- Files may carry an optional **Level** column (`1`/`2`/`3`, or "Service Centre Manager",
+  "Leadership", "Staff"). Export writes it, so export -> edit -> re-upload is lossless.
+- A re-upload that only changes the order shows "order changed" and can be applied.
+
 ## File upload
 
 `POST /api/directory/branches/<id>/import/` (multipart `file`, `mode`, `dry_run`)
@@ -50,7 +71,8 @@ PDF and Word files are rejected: their tables can't be read reliably.
 | GET | `branches/?q=&region=` | `q` matches name, town, position or extension |
 | GET | `branches/<id>/` | positions, officers, last 5 uploads, `can_edit` |
 | POST | `branches/<id>/extensions/` | manual add |
-| PATCH/DELETE | `branches/<id>/extensions/<ext_id>/` | amend / remove |
+| PATCH/DELETE | `branches/<id>/extensions/<ext_id>/` | amend (incl. `level`) / remove |
+| PUT | `branches/<id>/extensions/order/` | `{"ids": [..]}`, every id once |
 | GET | `branches/<id>/export/?type=xlsx\|csv` | download current list (edit and re-upload) |
 | GET | `template/?type=xlsx\|csv` | blank template |
 | GET/PUT | `branches/<id>/officers/` | admin only; `{"user_ids": [..]}` |

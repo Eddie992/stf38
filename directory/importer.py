@@ -15,6 +15,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .ranking import parse_level
+
 MAX_BYTES = 5 * 1024 * 1024
 HEADER_SCAN_ROWS = 15
 SUPPORTED_EXTENSIONS = ('.xlsx', '.xlsm', '.xls', '.ods', '.csv', '.tsv', '.txt')
@@ -27,6 +29,7 @@ POSITION_WORDS = (
 BRANCH_WORDS = ('branch', 'service centre', 'service center', 'location', 'centre', 'center')
 NOTES_WORDS = ('note', 'remark', 'comment', 'officer', 'name', 'staff', 'incumbent', 'holder')
 # Used for the extension only when no column says "ext"/"extension".
+LEVEL_WORDS = ('level', 'category', 'group', 'rank', 'tier', 'hierarchy')
 PHONE_WORDS = ('phone', 'tel', 'telephone', 'line', 'intercom', 'landline', 'number', 'no')
 
 EXTENSION_RE = re.compile(r'^[0-9][0-9 \-/,]*$')
@@ -43,6 +46,7 @@ class Row:
     position: str
     extension: str
     notes: str = ''
+    level: int | None = None   # from an optional Level column
 
 
 @dataclass
@@ -173,6 +177,8 @@ def classify_header(text: str) -> str | None:
         return 'position'
     if _has(h, BRANCH_WORDS):
         return 'branch'
+    if _has(h, LEVEL_WORDS):
+        return 'level'
     if _has(h, NOTES_WORDS):
         return 'notes'
     if _has(h, PHONE_WORDS):
@@ -281,7 +287,13 @@ def parse_extensions(data: bytes, filename: str, branch_name: str | None = None)
             result.errors.append({'line': offset, 'message': 'Position name is longer than 255 characters.'})
             continue
         key = position.lower()
-        row = Row(line=offset, position=position, extension=ext, notes=get(raw, 'notes')[:255])
+        level_raw = get(raw, 'level')
+        level = parse_level(level_raw) if level_raw else None
+        if level_raw and level is None:
+            result.warnings.append(
+                f'Line {offset}: level "{level_raw}" not recognised; it will be worked out from the title.'
+            )
+        row = Row(line=offset, position=position, extension=ext, notes=get(raw, 'notes')[:255], level=level)
         if key in seen:
             result.warnings.append(
                 f'"{position}" appears more than once (lines {result.rows[seen[key]].line} and {offset}); '

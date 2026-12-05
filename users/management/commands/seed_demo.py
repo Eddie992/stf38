@@ -24,7 +24,7 @@ from users.models import CustomUser, EmployeeProfile
 DEMO_DOMAIN = "demo.stf38.local"
 DEMO_PASSWORD = "123456"  # demo only; set_password bypasses validators
 HISTORY_DAYS = 14
-DEMO_OFFICER_BRANCH = "Capital City Service Centre"
+DEMO_OFFICER_BRANCH = "Lilongwe Service Centre"
 
 # (key, first, last, role, department, position, reports_to_key, approved)
 PEOPLE = [
@@ -180,10 +180,10 @@ class Command(BaseCommand):
     def _seed_branch_officers(self, users):
         # supervisor@demo.com is the Service Centre officer for one branch, so the
         # demo shows the edit controls there and read-only cards everywhere else.
+        # Exactly one branch: re-running after changing DEMO_OFFICER_BRANCH moves them.
         from directory.models import Branch
-        branch = Branch.objects.filter(name=DEMO_OFFICER_BRANCH).first()
-        if branch:
-            branch.officers.add(users["sup.eng"])
+        supervisor = users["sup.eng"]
+        supervisor.officer_branches.set(Branch.objects.filter(name=DEMO_OFFICER_BRANCH))
 
 
 def _hours(day, a, b):

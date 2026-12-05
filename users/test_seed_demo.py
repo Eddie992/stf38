@@ -56,5 +56,16 @@ class SeedDemoTests(TestCase):
     def test_supervisor_is_officer_of_demo_branch(self):
         from directory.models import Branch
         call_command("seed_demo", stdout=open("/dev/null", "w"))
-        branch = Branch.objects.get(name="Capital City Service Centre")
+        branch = Branch.objects.get(name="Lilongwe Service Centre")
         self.assertEqual([u.email for u in branch.officers.all()], ["supervisor@demo.com"])
+        sup = CustomUser.objects.get(email="supervisor@demo.com")
+        self.assertEqual(list(sup.officer_branches.values_list("name", flat=True)), ["Lilongwe Service Centre"])
+
+    def test_reseed_moves_supervisor_off_other_branches(self):
+        from directory.models import Branch
+        out = open("/dev/null", "w")
+        call_command("seed_demo", stdout=out)
+        sup = CustomUser.objects.get(email="supervisor@demo.com")
+        Branch.objects.get(name="Capital City Service Centre").officers.add(sup)
+        call_command("seed_demo", stdout=out)
+        self.assertEqual(list(sup.officer_branches.values_list("name", flat=True)), ["Lilongwe Service Centre"])

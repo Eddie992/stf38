@@ -30,7 +30,7 @@
     {"name": "Ntcheu", "town": "Ntcheu", "region": "Central", "main_phone": "(265) 111 235 780"},
     {"name": "Salima", "town": "Salima", "region": "Central", "main_phone": "(265) 111 262 811"},
     {"name": "Songwe Agency", "kind": "agency", "town": "Karonga", "region": "Northern", "main_phone": "(265) 111 369 322"},
-    {"name": "South End", "town": "", "region": "", "main_phone": "(265) 887 378 400 / 401"},
+    {"name": "South End", "town": "Lilongwe", "region": "Central", "main_phone": "(265) 887 378 400 / 401"},
     {"name": "Thyolo", "town": "Thyolo", "region": "Southern", "main_phone": "(265) 111 473 234"},
     {"name": "Top Mandala", "town": "Blantyre", "region": "Southern", "main_phone": "(265) 111 820 950"},
     {"name": "Victoria Avenue Service Centre", "town": "Blantyre", "region": "Southern", "main_phone": "(265) 111 820 199"},

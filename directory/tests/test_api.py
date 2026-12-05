@@ -200,3 +200,13 @@ class OfficerTests(Base):
         c = client_for(self.admin)
         self.assertEqual(c.put(self.url + 'officers/', {'user_ids': 'x'}, format='json').status_code, 400)
         self.assertEqual(c.put(self.url + 'officers/', {'user_ids': [99999]}, format='json').status_code, 400)
+
+
+class BranchDataTests(TestCase):
+    def test_every_branch_has_town_and_region(self):
+        missing = list(Branch.objects.filter(town='') | Branch.objects.filter(region=''))
+        self.assertEqual(missing, [])
+
+    def test_south_end_is_in_lilongwe(self):
+        b = Branch.objects.get(name='South End')
+        self.assertEqual((b.town, b.region), ('Lilongwe', 'Central'))

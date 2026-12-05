@@ -1,0 +1,3 @@
+-r requirements.txt
+# Only used by tests to build legacy .xls files.
+xlwt==1.3.0

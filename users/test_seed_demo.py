@@ -52,3 +52,9 @@ class SeedDemoTests(TestCase):
         CustomUser.objects.create_user(email="real@example.com", password="x", first_name="R", last_name="U")
         call_command("seed_demo", "--reset", stdout=open("/dev/null", "w"))
         self.assertTrue(CustomUser.objects.filter(email="real@example.com").exists())
+
+    def test_supervisor_is_officer_of_demo_branch(self):
+        from directory.models import Branch
+        call_command("seed_demo", stdout=open("/dev/null", "w"))
+        branch = Branch.objects.get(name="Capital City Service Centre")
+        self.assertEqual([u.email for u in branch.officers.all()], ["supervisor@demo.com"])

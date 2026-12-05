@@ -24,6 +24,7 @@ from users.models import CustomUser, EmployeeProfile
 DEMO_DOMAIN = "demo.stf38.local"
 DEMO_PASSWORD = "123456"  # demo only; set_password bypasses validators
 HISTORY_DAYS = 14
+DEMO_OFFICER_BRANCH = "Capital City Service Centre"
 
 # (key, first, last, role, department, position, reports_to_key, approved)
 PEOPLE = [
@@ -83,6 +84,7 @@ class Command(BaseCommand):
         self._seed_timeseries(users, rng)
         self._seed_tasks(users)
         self._seed_info(users)
+        self._seed_branch_officers(users)
 
         self.stdout.write(self.style.SUCCESS("Demo data ready. Password for every account: " + DEMO_PASSWORD))
         for key, first, last, role, dept, *_rest in PEOPLE:
@@ -174,6 +176,14 @@ class Command(BaseCommand):
             DepartmentExtension.objects.update_or_create(
                 department=dept, defaults={"extension_code": ext, "notes": "Demo extension"},
             )
+
+    def _seed_branch_officers(self, users):
+        # supervisor@demo.com is the Service Centre officer for one branch, so the
+        # demo shows the edit controls there and read-only cards everywhere else.
+        from directory.models import Branch
+        branch = Branch.objects.filter(name=DEMO_OFFICER_BRANCH).first()
+        if branch:
+            branch.officers.add(users["sup.eng"])
 
 
 def _hours(day, a, b):

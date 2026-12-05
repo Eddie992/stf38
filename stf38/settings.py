@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     'timeseries.apps.TimeseriesConfig',
     'information.apps.InformationConfig',
     'tasks.apps.TasksConfig',
+    'directory.apps.DirectoryConfig',
 ]
 
 # REST Framework settings

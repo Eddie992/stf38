@@ -64,6 +64,10 @@ class EmployeeProfile(models.Model):
     is_approved = models.BooleanField(default=False)
     rejection_feedback = models.TextField(null=True, blank=True)
     reporting_to = models.ForeignKey('self', null=True, blank=True, on_delete=models.SET_NULL, related_name='subordinates')
+    # The NBM service centre this person works at. Drives which announcements they see.
+    service_centre = models.ForeignKey(
+        'directory.Branch', null=True, blank=True, on_delete=models.SET_NULL, related_name='staff',
+    )
     def __str__(self):
         return f"{self.user.email} - {self.role}"
     

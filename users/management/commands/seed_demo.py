@@ -19,12 +19,23 @@ from django.db.models import Q
 from information.models import Communication, DepartmentExtension
 from tasks.models import Task
 from timeseries.models import TasksAccomplished, TimeSeries
+from directory.models import Branch
 from users.models import CustomUser, EmployeeProfile
 
 DEMO_DOMAIN = "demo.stf38.local"
 DEMO_PASSWORD = "123456"  # demo only; set_password bypasses validators
 HISTORY_DAYS = 14
 DEMO_OFFICER_BRANCH = "Lilongwe Service Centre"
+SECOND_BRANCH = "Mzuzu Service Centre"
+# Where each demo person works (drives which announcements they see).
+HOME_CENTRE = {
+    "admin": "Henderson Street Service Centre",
+    "sup.eng": DEMO_OFFICER_BRANCH, "emp1": DEMO_OFFICER_BRANCH, "emp2": DEMO_OFFICER_BRANCH,
+    "pending": DEMO_OFFICER_BRANCH,
+    "sup.ops": SECOND_BRANCH, "emp3": SECOND_BRANCH, "emp4": SECOND_BRANCH,
+}
+# Officers (Branch admin / Service Centre officer): edit extensions, post announcements.
+OFFICER_OF = {"sup.eng": DEMO_OFFICER_BRANCH, "sup.ops": SECOND_BRANCH}
 
 # (key, first, last, role, department, position, reports_to_key, approved)
 PEOPLE = [
@@ -110,6 +121,7 @@ class Command(BaseCommand):
                     role=role, department=dept, position=pos, unit=dept,
                     employee_id=f"STF-{idx:04d}", grade="G" + str(4 - min(idx, 3)),
                     is_approved=approved, rejection_feedback=None,
+                    service_centre=Branch.objects.filter(name=HOME_CENTRE.get(key)).first(),
                 ),
             )
             users[key] = user
@@ -165,12 +177,14 @@ class Command(BaseCommand):
             scope=Communication.SCOPE_COMPANY, is_pinned=True, author=users["admin"],
         )
         Communication.objects.create(
-            title="Sprint review Friday", body="Engineering sprint review at 3pm in room 2.",
-            scope=Communication.SCOPE_DEPARTMENT, department="Engineering", author=users["sup.eng"],
+            title="Staff meeting Friday", body="All Lilongwe Service Centre staff: meeting at 3pm in the banking hall.",
+            scope=Communication.SCOPE_SERVICE_CENTRE, author=users["sup.eng"],
+            service_centre=Branch.objects.get(name=DEMO_OFFICER_BRANCH),
         )
         Communication.objects.create(
-            title="Warehouse closed Monday", body="Operations: warehouse B closed for maintenance.",
-            scope=Communication.SCOPE_DEPARTMENT, department="Operations", author=users["sup.ops"],
+            title="Early closing Monday", body="Mzuzu Service Centre closes at 12:00 on Monday for system maintenance.",
+            scope=Communication.SCOPE_SERVICE_CENTRE, author=users["sup.ops"],
+            service_centre=Branch.objects.get(name=SECOND_BRANCH),
         )
         for dept, ext in (("Engineering", "201"), ("Operations", "301"), ("HR", "101")):
             DepartmentExtension.objects.update_or_create(
@@ -181,9 +195,8 @@ class Command(BaseCommand):
         # supervisor@demo.com is the Service Centre officer for one branch, so the
         # demo shows the edit controls there and read-only cards everywhere else.
         # Exactly one branch: re-running after changing DEMO_OFFICER_BRANCH moves them.
-        from directory.models import Branch
-        supervisor = users["sup.eng"]
-        supervisor.officer_branches.set(Branch.objects.filter(name=DEMO_OFFICER_BRANCH))
+        for key, branch_name in OFFICER_OF.items():
+            users[key].officer_branches.set(Branch.objects.filter(name=branch_name))
 
 
 def _hours(day, a, b):

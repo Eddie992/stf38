@@ -1,4 +1,6 @@
 from rest_framework import serializers
+
+from directory.models import Branch
 from .models import CustomUser, EmployeeProfile
 
 class UserRegistrationSerializer(serializers.ModelSerializer):
@@ -51,6 +53,7 @@ class UserProfileUpdateSerializer(serializers.ModelSerializer):
     def get_fields(self):
         fields = super().get_fields()
         fields['reporting_to'].queryset = EmployeeProfile.objects.filter(role='supervisor')
+        fields['service_centre'].queryset = Branch.objects.filter(is_active=True)
         return fields
     # User fields
     first_name = serializers.CharField(source='user.first_name', required=False)
@@ -60,7 +63,7 @@ class UserProfileUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = EmployeeProfile
         fields = (
-            'role', 'reporting_to', 'department', 'position', 'unit', 'grade',
+            'role', 'reporting_to', 'department', 'position', 'unit', 'grade', 'service_centre',
             'first_name', 'last_name', 'phone', 'date_of_birth'
         )
     def update(self, instance, validated_data):
@@ -90,6 +93,8 @@ class UserSerializer(serializers.ModelSerializer):
     is_approved = serializers.BooleanField(source='employee_profile.is_approved', read_only=True)
     rejection_feedback = serializers.CharField(source='employee_profile.rejection_feedback', read_only=True, allow_null=True)
     reporting_to_name = serializers.CharField(source='employee_profile.reporting_to.user.first_name', read_only=True)
+    service_centre = serializers.IntegerField(source='employee_profile.service_centre_id', read_only=True, allow_null=True)
+    service_centre_name = serializers.CharField(source='employee_profile.service_centre.name', read_only=True, allow_null=True, default=None)
     class Meta:
         model = CustomUser
         fields = (
@@ -109,6 +114,8 @@ class UserSerializer(serializers.ModelSerializer):
             'is_approved',
             'rejection_feedback',
             'reporting_to_name',
+            'service_centre',
+            'service_centre_name',
             'is_active',
             'is_verified'
         )
@@ -131,3 +138,7 @@ class SupervisorSerializer(serializers.ModelSerializer):
         
     def get_name(self, obj):
         return f"{obj.user.first_name} {obj.user.last_name}"
+
+
+class ServiceCentreSerializer(serializers.Serializer):
+    service_centre = serializers.PrimaryKeyRelatedField(queryset=Branch.objects.filter(is_active=True))

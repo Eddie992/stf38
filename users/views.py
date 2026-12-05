@@ -4,7 +4,7 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.tokens import RefreshToken
-from .serializers import UserSerializer, UserRegistrationSerializer, LoginSerializer, SupervisorSerializer, UserProfileUpdateSerializer
+from .serializers import UserSerializer, UserRegistrationSerializer, LoginSerializer, SupervisorSerializer, UserProfileUpdateSerializer, ServiceCentreSerializer
 from .models import EmployeeProfile
 from django.shortcuts import get_object_or_404
 from django.contrib.auth import get_user_model, authenticate
@@ -201,3 +201,23 @@ class RejectUserView(APIView):
             'message': f'Change request sent to {employee.user.email}',
             'user': UserSerializer(employee.user).data
         }, status=status.HTTP_200_OK)
+
+
+class MyServiceCentreView(APIView):
+    """PUT {"service_centre": <branch id>}: set where I work.
+
+    Separate from the profile endpoint on purpose: that one resets employee
+    approval on every save, which must not happen for this choice.
+    """
+    authentication_classes = [JWTAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def put(self, request):
+        profile = getattr(request.user, 'employee_profile', None)
+        if profile is None:
+            return Response({'error': 'Complete your profile first.'}, status=status.HTTP_400_BAD_REQUEST)
+        serializer = ServiceCentreSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        profile.service_centre = serializer.validated_data['service_centre']
+        profile.save(update_fields=['service_centre'])
+        return Response({'user': UserSerializer(request.user).data}, status=status.HTTP_200_OK)

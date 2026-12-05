@@ -3,17 +3,25 @@ from django.conf import settings
 
 
 class Communication(models.Model):
-    SCOPE_COMPANY    = 'company'
-    SCOPE_DEPARTMENT = 'department'
+    SCOPE_COMPANY        = 'company'
+    SCOPE_SERVICE_CENTRE = 'service_centre'
+    # Legacy: posts made before announcements became service-centre based.
+    # Still shown to the same department; new ones can't be created.
+    SCOPE_DEPARTMENT     = 'department'
 
     SCOPE_CHOICES = [
-        (SCOPE_COMPANY,    'Company-Wide'),
-        (SCOPE_DEPARTMENT, 'Department'),
+        (SCOPE_COMPANY,        'Company-Wide'),
+        (SCOPE_SERVICE_CENTRE, 'Service Centre'),
+        (SCOPE_DEPARTMENT,     'Department'),
     ]
 
     title      = models.CharField(max_length=200)
     body       = models.TextField()
-    scope      = models.CharField(max_length=20, choices=SCOPE_CHOICES, default=SCOPE_DEPARTMENT)
+    scope      = models.CharField(max_length=20, choices=SCOPE_CHOICES, default=SCOPE_SERVICE_CENTRE)
+    # Set for service-centre announcements; blank for company-wide
+    service_centre = models.ForeignKey(
+        'directory.Branch', null=True, blank=True, on_delete=models.CASCADE, related_name='announcements',
+    )
     # Populated automatically for department-scoped comms; blank for company-wide
     department = models.CharField(max_length=255, null=True, blank=True)
     is_pinned  = models.BooleanField(default=False)

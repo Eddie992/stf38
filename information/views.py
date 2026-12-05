@@ -14,6 +14,8 @@ from .serializers import (
     DepartmentExtensionSerializer,
 )
 from users.models import EmployeeProfile
+from directory.models import Branch
+from .audience import can_modify, can_post, can_post_company, postable_centres, visible_filter
 
 
 # ---------------------------------------------------------------------------
@@ -36,98 +38,113 @@ def _is_supervisor_or_admin(user):
 # Communications
 # ---------------------------------------------------------------------------
 
+def _resolve_audience(request, current=None):
+    """Read scope + service_centre from the request. Returns (scope, centre, error_response)."""
+    scope = request.data.get('scope', current.scope if current else Communication.SCOPE_SERVICE_CENTRE)
+    if scope == Communication.SCOPE_DEPARTMENT and not (current and current.scope == scope):
+        return None, None, Response(
+            {'error': 'Department announcements have been replaced by service centre announcements.'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if scope not in (Communication.SCOPE_COMPANY, Communication.SCOPE_SERVICE_CENTRE, Communication.SCOPE_DEPARTMENT):
+        return None, None, Response({'error': 'Unknown audience.'}, status=status.HTTP_400_BAD_REQUEST)
+    centre = None
+    if scope == Communication.SCOPE_SERVICE_CENTRE:
+        centre_id = request.data.get('service_centre', current.service_centre_id if current else None)
+        if not centre_id:
+            return None, None, Response({'error': 'Choose a service centre.'}, status=status.HTTP_400_BAD_REQUEST)
+        centre = Branch.objects.filter(pk=centre_id, is_active=True).first()
+        if centre is None:
+            return None, None, Response({'error': 'Unknown service centre.'}, status=status.HTTP_400_BAD_REQUEST)
+    return scope, centre, None
+
+
 class CommunicationListCreateView(APIView):
     authentication_classes = [JWTAuthentication]
     permission_classes     = [IsAuthenticated]
 
     def get(self, request):
-        """
-        Return all communications visible to the requesting user:
-        - Company-wide communications (everyone sees these)
-        - Department-scoped communications for the user's own department
-        """
-        user_dept = None
-        try:
-            user_dept = request.user.employee_profile.department
-        except Exception:
-            pass
+        """Company-wide + my service centre (+ centres I'm an officer of; all for admins).
 
-        qs = Communication.objects.filter(
-            Q(scope=Communication.SCOPE_COMPANY) |
-            Q(scope=Communication.SCOPE_DEPARTMENT, department=user_dept)
-        ).select_related('author')
-        serializer = CommunicationSerializer(qs, many=True)
+        Optional ?service_centre=<id> narrows to one centre (still only if visible).
+        """
+        qs = Communication.objects.filter(visible_filter(request.user))
+        centre = request.query_params.get('service_centre')
+        if centre:
+            qs = qs.filter(scope=Communication.SCOPE_SERVICE_CENTRE, service_centre_id=centre)
+        qs = qs.select_related('author', 'service_centre')
+        serializer = CommunicationSerializer(qs, many=True, context={'request': request})
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     def post(self, request):
-        """
-        Create a communication.
-        - scope='company'    → supervisors/admins only
-        - scope='department' → any authenticated user
-        """
-        scope = request.data.get('scope', Communication.SCOPE_DEPARTMENT)
+        scope, centre, error = _resolve_audience(request)
+        if error:
+            return error
+        if not can_post(request.user, scope, centre):
+            msg = ('Only supervisors and admins can post company-wide announcements.'
+                   if scope == Communication.SCOPE_COMPANY
+                   else "Only this service centre's officers or a system admin can post here.")
+            return Response({'error': msg}, status=status.HTTP_403_FORBIDDEN)
 
-        if scope == Communication.SCOPE_COMPANY and not _is_supervisor_or_admin(request.user):
-            return Response(
-                {'error': 'Only supervisors and admins can create company-wide communications.'},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
-        serializer = CommunicationSerializer(data=request.data)
+        serializer = CommunicationSerializer(data=request.data, context={'request': request})
         if serializer.is_valid():
-            # Auto-fill department from the author's profile for dept-scoped comms
-            dept = None
-            if scope == Communication.SCOPE_DEPARTMENT:
-                try:
-                    dept = request.user.employee_profile.department
-                except Exception:
-                    pass
-
-            serializer.save(author=request.user, department=dept)
+            serializer.save(author=request.user, scope=scope, service_centre=centre, department=None)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
-
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class CommunicationAudiencesView(APIView):
+    """Where the current user may post: drives the audience picker."""
+    authentication_classes = [JWTAuthentication]
+    permission_classes     = [IsAuthenticated]
+
+    def get(self, request):
+        profile = getattr(request.user, 'employee_profile', None)
+        home = profile.service_centre if profile else None
+        return Response({
+            'company': can_post_company(request.user),
+            'service_centres': [{'id': b.id, 'name': b.name} for b in postable_centres(request.user)],
+            'home_service_centre': {'id': home.id, 'name': home.name} if home else None,
+        })
 
 
 class CommunicationDetailView(APIView):
     authentication_classes = [JWTAuthentication]
     permission_classes     = [IsAuthenticated]
 
-    def _get_object(self, pk):
-        return get_object_or_404(Communication, pk=pk)
-
-    def _can_modify(self, request, comm):
-        """Author or admin can edit/delete."""
-        return comm.author == request.user or _get_role(request.user) == 'admin'
+    def _get_object(self, request, pk):
+        # Only announcements the user can see exist for them.
+        return get_object_or_404(Communication.objects.filter(visible_filter(request.user)), pk=pk)
 
     def get(self, request, pk):
-        comm = self._get_object(pk)
-        serializer = CommunicationSerializer(comm)
-        return Response(serializer.data, status=status.HTTP_200_OK)
+        comm = self._get_object(request, pk)
+        return Response(CommunicationSerializer(comm, context={'request': request}).data, status=status.HTTP_200_OK)
 
     def put(self, request, pk):
-        comm = self._get_object(pk)
-        if not self._can_modify(request, comm):
+        comm = self._get_object(request, pk)
+        if not can_modify(request.user, comm):
             return Response({'error': 'Unauthorized.'}, status=status.HTTP_403_FORBIDDEN)
+        scope, centre, error = _resolve_audience(request, current=comm)
+        if error:
+            return error
+        moved = (scope, centre.id if centre else None) != (comm.scope, comm.service_centre_id)
+        if moved and not can_post(request.user, scope, centre):
+            return Response({'error': 'You cannot post to that audience.'}, status=status.HTTP_403_FORBIDDEN)
 
-        serializer = CommunicationSerializer(comm, data=request.data, partial=True)
+        serializer = CommunicationSerializer(comm, data=request.data, partial=True, context={'request': request})
         if serializer.is_valid():
-            save_kwargs = {}
-            new_scope = request.data.get('scope', comm.scope)
-            if new_scope == Communication.SCOPE_DEPARTMENT:
-                try:
-                    save_kwargs['department'] = comm.author.employee_profile.department
-                except Exception:
-                    pass
-            elif new_scope == Communication.SCOPE_COMPANY:
-                save_kwargs['department'] = None
-            serializer.save(**save_kwargs)
+            extra = {'scope': scope, 'service_centre': centre}
+            if scope != Communication.SCOPE_DEPARTMENT:
+                extra['department'] = None
+            serializer.save(**extra)
             return Response(serializer.data, status=status.HTTP_200_OK)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
+    patch = put
+
     def delete(self, request, pk):
-        comm = self._get_object(pk)
-        if not self._can_modify(request, comm):
+        comm = self._get_object(request, pk)
+        if not can_modify(request.user, comm):
             return Response({'error': 'Unauthorized.'}, status=status.HTTP_403_FORBIDDEN)
         comm.delete()
         return Response({'message': 'Communication deleted.'}, status=status.HTTP_200_OK)

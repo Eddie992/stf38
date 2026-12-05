@@ -5,7 +5,8 @@ from rest_framework_simplejwt.views import (
 )
 from .views import (
     UserRegistrationView, UserDetailView, LoginView, MeView, 
-    SupervisorListView, UserProfileUpdateView, PendingSubordinatesView, ApproveUserView, RejectUserView
+    SupervisorListView, UserProfileUpdateView, PendingSubordinatesView, ApproveUserView, RejectUserView,
+    MyServiceCentreView,
 )
 urlpatterns = [
     path('token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
@@ -14,6 +15,7 @@ urlpatterns = [
     path('login/', LoginView.as_view(), name='user-login'),
     path('me/', MeView.as_view(), name='user-me'),
     path('profile/', UserProfileUpdateView.as_view(), name='user-profile-update'),
+    path('service-centre/', MyServiceCentreView.as_view(), name='user-service-centre'),
     path('getuser/<int:user_id>/', UserDetailView.as_view(), name='user-detail'),
     path('supervisors/', SupervisorListView.as_view(), name='supervisor-list'),
     path('supervisors/pending/', PendingSubordinatesView.as_view(), name='supervisor-pending-list'),

@@ -69,3 +69,13 @@ class SeedDemoTests(TestCase):
         Branch.objects.get(name="Capital City Service Centre").officers.add(sup)
         call_command("seed_demo", stdout=out)
         self.assertEqual(list(sup.officer_branches.values_list("name", flat=True)), ["Lilongwe Service Centre"])
+
+    def test_demo_users_have_service_centres_and_centre_announcements(self):
+        from information.models import Communication
+        call_command("seed_demo", stdout=open("/dev/null", "w"))
+        emp = CustomUser.objects.get(email="employee@demo.com").employee_profile
+        self.assertEqual(emp.service_centre.name, "Lilongwe Service Centre")
+        self.assertEqual(CustomUser.objects.get(email="sup.ops@demo.stf38.local").officer_branches.get().name,
+                         "Mzuzu Service Centre")
+        self.assertFalse(Communication.objects.filter(scope="department").exists())
+        self.assertEqual(Communication.objects.filter(scope="service_centre").count(), 2)

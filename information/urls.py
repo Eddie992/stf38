@@ -2,6 +2,7 @@ from django.urls import path
 from .views import (
     CommunicationListCreateView,
     CommunicationDetailView,
+    CommunicationAudiencesView,
     EmployeeDirectoryView,
     DepartmentExtensionListCreateView,
     DepartmentExtensionDetailView,
@@ -10,6 +11,7 @@ from .views import (
 urlpatterns = [
     # Communications
     path('communications/',        CommunicationListCreateView.as_view(), name='communication-list-create'),
+    path('communications/audiences/', CommunicationAudiencesView.as_view(), name='communication-audiences'),
     path('communications/<int:pk>/', CommunicationDetailView.as_view(),    name='communication-detail'),
 
     # Employee Directory

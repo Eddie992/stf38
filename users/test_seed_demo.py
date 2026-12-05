@@ -19,7 +19,7 @@ class SeedDemoTests(TestCase):
         self.assertFalse(CustomUser.objects.get(email="pending@demo.stf38.local").employee_profile.is_approved)
         self.assertTrue(TimeSeries.objects.exists())
         self.assertTrue(all(ts.hours_worked > 0 for ts in TimeSeries.objects.all()))
-        self.assertEqual(Task.objects.count(), 6)
+        self.assertEqual(Task.objects.count(), 12)
         self.assertEqual(Communication.objects.count(), 3)
 
     def test_seed_is_idempotent(self):
@@ -79,3 +79,29 @@ class SeedDemoTests(TestCase):
                          "Mzuzu Service Centre")
         self.assertFalse(Communication.objects.filter(scope="department").exists())
         self.assertEqual(Communication.objects.filter(scope="service_centre").count(), 2)
+
+    def test_tasks_are_banking_work_with_real_descriptions(self):
+        from users.management.commands.seed_demo import WORK_NOTES
+        call_command("seed_demo", stdout=open("/dev/null", "w"))
+        tasks = Task.objects.all()
+        self.assertTrue(all(t.description and not t.description.startswith("Demo task") for t in tasks))
+        # Every status shows up so the Tasks page demos each state.
+        self.assertEqual(set(tasks.values_list("status", flat=True)),
+                         {Task.STATUS_IN_PROGRESS, Task.STATUS_DONE, Task.STATUS_BLOCKED, Task.STATUS_PAUSED})
+        # The demo employee has assigned work and personal tasks.
+        emp = CustomUser.objects.get(email="employee@demo.com")
+        self.assertGreaterEqual(Task.objects.filter(assigned_to=emp).count(), 3)
+        self.assertTrue(Task.objects.filter(created_by=emp, assigned_to__isnull=True).exists())
+        text = " ".join([*tasks.values_list("title", flat=True), *WORK_NOTES]).lower()
+        for word in ("django", "pull request", "unit test", "regression", "warehouse"):
+            self.assertNotIn(word, text)
+
+    def test_reseed_removes_stale_demo_department_extensions(self):
+        from information.models import DepartmentExtension
+        DepartmentExtension.objects.create(department="Engineering", extension_code="9", notes="Demo extension")
+        DepartmentExtension.objects.create(department="Treasury", extension_code="8", notes="Real")
+        call_command("seed_demo", stdout=open("/dev/null", "w"))
+        names = set(DepartmentExtension.objects.values_list("department", flat=True))
+        self.assertNotIn("Engineering", names)
+        self.assertIn("Treasury", names)
+        self.assertIn("Credit", names)

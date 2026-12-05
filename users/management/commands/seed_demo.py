@@ -39,23 +39,26 @@ OFFICER_OF = {"sup.eng": DEMO_OFFICER_BRANCH, "sup.ops": SECOND_BRANCH}
 
 # (key, first, last, role, department, position, reports_to_key, approved)
 PEOPLE = [
-    ("admin", "Ada", "Admin", "admin", "Operations", "HR Director", None, True),
-    ("sup.eng", "Sam", "Okafor", "supervisor", "Engineering", "Engineering Lead", "admin", True),
-    ("sup.ops", "Grace", "Mensah", "supervisor", "Operations", "Operations Manager", "admin", True),
-    ("emp1", "John", "Doe", "employee", "Engineering", "Software Engineer", "sup.eng", True),
-    ("emp2", "Amina", "Bello", "employee", "Engineering", "QA Analyst", "sup.eng", True),
-    ("emp3", "Kofi", "Asante", "employee", "Operations", "Field Officer", "sup.ops", True),
-    ("emp4", "Lena", "Park", "employee", "Operations", "Logistics Clerk", "sup.ops", True),
-    ("pending", "Tom", "Newhire", "employee", "Engineering", "Intern", "sup.eng", False),
+    ("admin", "Ada", "Admin", "admin", "Human Resources", "HR Director", None, True),
+    ("sup.eng", "Sam", "Okafor", "supervisor", "Operations", "Operations Manager", "admin", True),
+    ("sup.ops", "Grace", "Mensah", "supervisor", "Credit", "Credit Manager", "admin", True),
+    ("emp1", "John", "Doe", "employee", "Operations", "Teller", "sup.eng", True),
+    ("emp2", "Amina", "Bello", "employee", "Operations", "Customer Service Officer", "sup.eng", True),
+    ("emp3", "Kofi", "Asante", "employee", "Credit", "Credit Officer", "sup.ops", True),
+    ("emp4", "Lena", "Park", "employee", "Credit", "Loans Administrator", "sup.ops", True),
+    ("pending", "Tom", "Newhire", "employee", "Operations", "Graduate Trainee", "sup.eng", False),
 ]
 
+# Daily "tasks accomplished" notes on the clock records (Time Logs page).
 WORK_NOTES = [
-    "Fixed login bug and reviewed two pull requests.",
-    "Inventory count for warehouse B, updated stock sheet.",
-    "Client call, drafted follow-up proposal.",
-    "Wrote unit tests for the reporting module.",
-    "Site visit and safety inspection.",
-    "Prepared weekly status report for management.",
+    "Balanced till and handed over cash to the vault custodian.",
+    "Opened 4 new savings accounts and completed KYC checks.",
+    "Processed 3 RTGS transfers and filed the signed instructions.",
+    "Replenished ATM 2 and logged the cash-in-transit receipt.",
+    "Reviewed 2 personal loan applications for affordability.",
+    "Followed up arrears on 6 overdue loan accounts.",
+    "Resolved a disputed card transaction for a walk-in customer.",
+    "Reconciled the suspense account and cleared 5 open items.",
 ]
 
 
@@ -156,16 +159,45 @@ class Command(BaseCommand):
         Task.objects.filter(created_by__in=users.values()).delete()
         today = date.today()
         specs = [
-            ("sup.eng", "emp1", "Ship timesheet export", Task.STATUS_IN_PROGRESS, 3),
-            ("sup.eng", "emp2", "Regression test pass on v1.2", Task.STATUS_DONE, -2),
-            ("sup.eng", "emp1", "Upgrade Django dependencies", Task.STATUS_BLOCKED, 7),
-            ("sup.ops", "emp3", "Quarterly equipment audit", Task.STATUS_IN_PROGRESS, 5),
-            ("sup.ops", "emp4", "Vendor invoice reconciliation", Task.STATUS_PAUSED, 10),
-            ("emp1", None, "Read onboarding handbook", Task.STATUS_DONE, -5),
+            # (creator, assignee, title, description, status, due in days)
+            ("sup.eng", "emp1", "Reconcile teller cash with vault balance",
+             "Count Till 3, match it to the vault register and sign off the daily cash position "
+             "before branch close.", Task.STATUS_IN_PROGRESS, 0),
+            ("sup.eng", "emp1", "Clear unmatched entries in the suspense account",
+             "Twelve items over 7 days old. Trace each to its source transaction and post the "
+             "correcting entries.", Task.STATUS_IN_PROGRESS, 2),
+            ("sup.eng", "emp1", "Complete KYC refresh for dormant accounts",
+             "Contact the 18 customers on the dormant list, collect updated ID and proof of address. "
+             "Waiting on the list from Compliance.", Task.STATUS_BLOCKED, 5),
+            ("sup.eng", "emp2", "Resolve customer complaint on double card debit",
+             "Customer was debited twice at a POS on 28 Nov. Raise the chargeback and call the "
+             "customer with the reference.", Task.STATUS_IN_PROGRESS, 1),
+            ("sup.eng", "emp2", "Submit monthly AML large-cash report",
+             "List cash deposits above MWK 5,000,000 for November and send to the Compliance "
+             "Officer.", Task.STATUS_DONE, -3),
+            ("sup.eng", "emp2", "Verify ATM cash replenishment log",
+             "Check the cash-in-transit receipts against the ATM counters for ATMs 1 and 2.",
+             Task.STATUS_PAUSED, 6),
+            ("sup.ops", "emp3", "Appraise SME loan for Kamuzu Hardware",
+             "MWK 25,000,000 working capital request. Review 12 months of statements and the "
+             "collateral valuation.", Task.STATUS_IN_PROGRESS, 4),
+            ("sup.ops", "emp3", "Follow up loans in arrears over 30 days",
+             "Call each customer on the arrears report and log promises to pay.",
+             Task.STATUS_IN_PROGRESS, 3),
+            ("sup.ops", "emp4", "Prepare loan files for disbursement",
+             "Check security documents and signed offer letters for the 5 approved personal loans.",
+             Task.STATUS_DONE, -1),
+            ("sup.ops", "emp4", "Update collateral register",
+             "Record the new title deeds received this week. Paused until the valuer's report "
+             "arrives.", Task.STATUS_PAUSED, 10),
+            ("emp1", None, "Finish anti-fraud awareness e-learning",
+             "Mandatory module on the training portal.", Task.STATUS_DONE, -5),
+            ("emp1", None, "Read updated cash handling policy",
+             "Version 4.2 circulated by Operations.", Task.STATUS_IN_PROGRESS, 7),
         ]
-        for creator, assignee, title, st, due in specs:
+        for creator, assignee, title, description, st, due in specs:
             Task.objects.create(
-                title=title, description=f"Demo task: {title.lower()}.", status=st,
+                title=title, description=description, status=st,
                 due_date=today + timedelta(days=due), created_by=users[creator],
                 assigned_to=users[assignee] if assignee else None,
             )
@@ -186,7 +218,11 @@ class Command(BaseCommand):
             scope=Communication.SCOPE_SERVICE_CENTRE, author=users["sup.ops"],
             service_centre=Branch.objects.get(name=SECOND_BRANCH),
         )
-        for dept, ext in (("Engineering", "201"), ("Operations", "301"), ("HR", "101")):
+        depts = (("Operations", "201"), ("Credit", "301"), ("Human Resources", "101"))
+        # Drop demo rows from older seeds (e.g. "Engineering"); real rows have other notes.
+        DepartmentExtension.objects.filter(notes="Demo extension").exclude(
+            department__in=[d for d, _ in depts]).delete()
+        for dept, ext in depts:
             DepartmentExtension.objects.update_or_create(
                 department=dept, defaults={"extension_code": ext, "notes": "Demo extension"},
             )

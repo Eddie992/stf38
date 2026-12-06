@@ -16,6 +16,25 @@ browser ──► :80/:443 Caddy (web) ──/api,/admin,/static──► gunico
                       └── everything else ──► React build (index.html fallback)
 ```
 
+## Quick path: deploy from the Mac over SSH (no GitHub access on the server)
+
+`deploy.sh` streams the **committed** code of both repos to the server, builds there and runs the smoke test.
+
+```bash
+# once
+scp deploy/vps-setup.sh contabo:~ && ssh -t contabo 'sudo bash ~/vps-setup.sh'   # Docker + firewall
+./deploy.sh contabo --init 77.216.171.171      # or a domain; writes ~/stf38/.env on the server
+# every deploy
+./deploy.sh contabo
+```
+
+Server layout: `~/stf38/.env` (secrets), `~/stf38/releases/<time>-<sha>/`, `~/stf38/current` -> running release.
+Run compose commands on the server from `~/stf38/current/stf38/deploy` with
+`ENV_FILE=~/stf38/.env docker compose --env-file ~/stf38/.env <command>`.
+Rollback: `cd` into an older release's `stf38/deploy` and run `up -d --build` the same way.
+
+The sections below are the manual path (clone on the server).
+
 ## 1. Prepare the server (once, as root)
 
 Ubuntu 22.04 or 24.04. Copy `vps-setup.sh` to the server and run:
@@ -128,6 +147,7 @@ Never run `docker compose down -v` on the server: `-v` deletes the database and 
 | `docker-compose.yml` | The stack |
 | `.env.example` | Settings template; `init-env.sh` fills it |
 | `vps-setup.sh` | Fresh server: Docker + firewall |
+| `deploy.sh` | Deploy from the Mac over SSH, with releases and smoke test |
 | `build-images.sh` | amd64 images built on the Mac, saved to `dist/` |
 | `smoke-test.sh` | End-to-end check of a running stack |
 | `backup-db.sh` | Daily Postgres dump with pruning |

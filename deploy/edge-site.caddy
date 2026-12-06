@@ -1,0 +1,6 @@
+# STF38 route on the edge proxy. server-deploy.sh fills in __DOMAIN__ from .env (DOMAIN=)
+# and writes this to ~/edge/caddy/sites/stf38.caddy. Caddy gets the HTTPS certificate itself.
+__DOMAIN__ {
+	encode zstd gzip
+	reverse_proxy stf38-web:80
+}

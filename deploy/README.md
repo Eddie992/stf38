@@ -1,153 +1,129 @@
-# Deploying STF38 on a VPS (Contabo)
+# Deploying STF38 (push to deploy)
 
-One Docker Compose stack, three containers:
+You push to `directory-branches` in either repo. GitHub runs the tests, and if they
+pass it tells the VPS to deploy. The VPS pulls both repos, rebuilds the containers,
+and checks the site works. You never SSH in to release.
 
-| Service | Image | Role |
-|---|---|---|
-| `db` | `postgres:16-alpine` | Database, data in the `pgdata` volume |
-| `api` | `stf38-api` (this repo's `Dockerfile`) | Django + gunicorn; runs migrations on start |
-| `web` | `stf38-web` (`stf-38-frontend/Dockerfile`) | Caddy: serves the React build, proxies `/api`, `/admin`, `/static` to `api`, gets HTTPS certificates |
-
-Frontend and API share one origin, so there is no CORS setup and the frontend
-is built with `VITE_API_BASE_URL=/api/`.
+## The big picture
 
 ```
-browser ──► :80/:443 Caddy (web) ──/api,/admin,/static──► gunicorn (api) ──► postgres (db)
-                      └── everything else ──► React build (index.html fallback)
+                         ┌──────────────────────── VPS (Contabo) ─────────────────────────┐
+ browser ──https──► :443 │ edge-caddy  (~/edge, shared by ALL projects, owns 80/443 + certs) │
+                         │   │ stf38.example.com        ──► stf38-web:80                    │
+                         │   │ other.example.com        ──► other-web:80   (future project)  │
+                         │   ▼  "edge" Docker network                                        │
+                         │ stf38 stack (~/apps/stf38)                                         │
+                         │   web (Caddy: React build, /api → api)                             │
+                         │   api (Django + gunicorn)  ──►  db (Postgres, volume pgdata)       │
+                         └────────────────────────────────────────────────────────────────────┘
 ```
 
-## Quick path: deploy from the Mac over SSH (no GitHub access on the server)
+- **edge** is the only thing on ports 80/443. It holds the HTTPS certificates for
+  every domain and forwards each domain to the right project. It knows nothing about
+  STF38 except one 4-line file, `~/edge/caddy/sites/stf38.caddy`.
+- **Each project is its own Compose stack** with its own database, joined to the
+  shared `edge` network under a unique name (`stf38-web`). Projects can't see each
+  other's databases, and redeploying one never restarts another.
 
-`deploy.sh` streams the **committed** code of both repos to the server, builds there and runs the smoke test.
+## What happens on a push
 
-```bash
-# once
-scp deploy/vps-setup.sh contabo:~ && ssh -t contabo 'sudo bash ~/vps-setup.sh'   # Docker + firewall
-./deploy.sh contabo --init 77.216.171.171      # or a domain; writes ~/stf38/.env on the server
-# every deploy
-./deploy.sh contabo
+```
+git push ─► GitHub Actions (.github/workflows/deploy.yml)
+              1. test job: backend `manage.py test` / frontend `npm test` + `npm run build`
+              2. deploy job (only if tests pass): ssh -i CI_KEY eddie@VPS
+                     │
+                     ▼  the server's authorized_keys says this key may ONLY run:
+            ~/apps/stf38/src/stf38/deploy/server-deploy.sh
+              a. lock (two repos pushing at once deploy one after the other)
+              b. git pull --ff-only both repos
+              c. docker compose up -d --build   (migrations run as the api starts)
+              d. write the edge route for DOMAIN and reload edge-caddy
+              e. smoke test (frontend, API health, auth, static files)
+              f. log every step to ~/apps/stf38/deploy.log
 ```
 
-Server layout: `~/stf38/.env` (secrets), `~/stf38/releases/<time>-<sha>/`, `~/stf38/current` -> running release.
-Run compose commands on the server from `~/stf38/current/stf38/deploy` with
-`ENV_FILE=~/stf38/.env docker compose --env-file ~/stf38/.env <command>`.
-Rollback: `cd` into an older release's `stf38/deploy` and run `up -d --build` the same way.
+The output of the server script streams into the GitHub Actions log, so a failed
+deploy shows up red in the Actions tab with the reason.
 
-The sections below are the manual path (clone on the server).
+## The three kinds of keys (and why each exists)
 
-## 1. Prepare the server (once, as root)
+| Key | Lives | Can do | Why |
+|---|---|---|---|
+| Your SSH key | your Mac | everything as `eddie` | you, by hand |
+| **Deploy keys** `~/.ssh/gh_stf38`, `gh_stf-38-frontend` | server | **read** one repo each | the server pulls code; GitHub needs one key per repo |
+| **CI key** | GitHub secret `DEPLOY_SSH_KEY` only | **run `server-deploy.sh`, nothing else** | GitHub Actions starts deploys |
 
-Ubuntu 22.04 or 24.04. Copy `vps-setup.sh` to the server and run:
+The CI key line in `~/.ssh/authorized_keys` starts with
+`restrict,command="…/server-deploy.sh"`: whatever command GitHub asks for, SSH runs
+only the deploy script, with no shell, port forwarding or file copy. The server's host
+key is pinned in `DEPLOY_KNOWN_HOSTS`, so Actions refuses to talk to an impostor.
 
-```bash
-sudo bash vps-setup.sh     # Docker Engine + compose, firewall: 22, 80, 443
-```
+## One-time setup
 
-If you use a domain, point its DNS **A record** at the VPS IP before step 3,
-otherwise Caddy can't get a certificate.
+1. **Docker on the server** (needs your sudo password, so it's yours):
+   ```bash
+   scp deploy/vps-setup.sh contabo:~ && ssh -t contabo 'sudo bash ~/vps-setup.sh'
+   ```
+2. **DNS at Hostinger**: hPanel → Domains → your domain → DNS / Nameservers → add
+   an **A record**: name `stf38` (or `@` for the bare domain), points to
+   `77.216.171.171`, TTL 300. Check it with `dig +short stf38.example.com`.
+3. **Everything else**, from the Mac:
+   ```bash
+   ./setup-cd.sh contabo stf38.example.com
+   ```
+   It creates the deploy keys and the CI key, sets the GitHub secrets, clones the
+   repos, writes `~/apps/stf38/.env` with random secrets, starts the edge proxy and
+   runs the first deploy. Re-running it is safe: finished steps are skipped and
+   secrets are never regenerated.
+4. **Accounts**:
+   ```bash
+   ssh contabo
+   cd ~/apps/stf38/src/stf38/deploy && export ENV_FILE=~/apps/stf38/.env
+   docker compose --env-file $ENV_FILE exec api python manage.py createsuperuser
+   docker compose --env-file $ENV_FILE exec api python manage.py seed_demo   # demo data
+   ```
+   The demo logins use password `123456`; delete them in `/admin` after the demo.
 
-## 2. Get the code
+## Day to day
 
-The compose file expects the two repos side by side:
-
-```bash
-mkdir -p ~/stf38 && cd ~/stf38
-git clone -b directory-branches git@github.com:Eddie992/stf38.git
-git clone -b directory-branches git@github.com:Eddie992/stf-38-frontend.git
-cd stf38/deploy
-```
-
-(Private repos: add the VPS's SSH key as a read-only deploy key on each GitHub repo.)
-
-## 3. Configure
-
-```bash
-./init-env.sh stf38.example.com    # with a domain: HTTPS
-# or
-./init-env.sh 203.0.113.10         # IP only: HTTP
-```
-
-This writes `deploy/.env` (mode 600) with a random Django secret and database
-password. Review it; `DJANGO_THROTTLE_ANON` limits logins per client IP.
-
-## 4. Start
-
-Build on the server (recommended: the VPS downloads base images much faster than a home connection):
-
-```bash
-docker compose up -d --build
-```
-
-Or build on the Mac and copy the images (about 300 MB to upload):
-
-```bash
-# on the Mac
-./build-images.sh                                  # linux/amd64 -> dist/stf38-images.tar.gz
-scp dist/stf38-images.tar.gz user@VPS:~/
-# on the VPS
-gunzip -c ~/stf38-images.tar.gz | docker load
-docker compose up -d --no-build
-```
-
-Then check it:
-
-```bash
-./smoke-test.sh https://stf38.example.com          # or http://<IP>
-docker compose ps                                  # all three "healthy"/"running"
-```
-
-## 5. Accounts and data
-
-```bash
-docker compose exec api python manage.py createsuperuser        # real admin
-docker compose exec api python manage.py seed_demo              # optional demo data
-```
-
-`seed_demo` creates the demo logins (`employee@demo.com`, `supervisor@demo.com`,
-password `123456`). That password is public knowledge, so on a server reachable
-from the internet delete those users in `/admin` once the demo is over
-(`seed_demo --reset` deletes them but then creates them again).
-
-The 32 NBM service centres load automatically through migrations. Branch
-extensions are data: upload each service centre's file again from the
-Directory page.
-
-## Updating
-
-```bash
-cd ~/stf38/stf38 && git pull && cd ../stf-38-frontend && git pull && cd ../stf38/deploy
-docker compose up -d --build        # migrations run automatically
-./smoke-test.sh https://stf38.example.com
-```
-
-## Backups
-
-```bash
-./backup-db.sh                       # -> deploy/backups/stf38-<time>.sql.gz, keeps 14 days
-crontab -e                           # 0 2 * * * /home/<user>/stf38/stf38/deploy/backup-db.sh
-```
-
-Restore: see the header of `backup-db.sh`. Copy backups off the server too.
-
-## Operations
-
-| Task | Command |
+| I want to | Do |
 |---|---|
-| Logs | `docker compose logs -f api` (or `web`, `db`) |
-| Restart one service | `docker compose restart api` |
-| Django shell | `docker compose exec api python manage.py shell` |
-| Stop everything | `docker compose down` (volumes, data and certificates stay) |
+| Release | `git push` (to `directory-branches`) |
+| Re-deploy without a code change | GitHub → Actions → "Test and deploy" → Run workflow |
+| See what happened | Actions tab, or `ssh contabo tail -50 ~/apps/stf38/deploy.log` |
+| Logs | `docker compose --env-file $ENV_FILE logs -f api` (from `~/apps/stf38/src/stf38/deploy`) |
+| Deploy by hand | `ssh contabo ~/apps/stf38/src/stf38/deploy/server-deploy.sh` |
+| Roll back | `git revert` the bad commit and push (the server only fast-forwards) |
+| Back up the DB | `backup-db.sh` (cron line in its header; keeps 14 days) |
 
-Never run `docker compose down -v` on the server: `-v` deletes the database and certificates.
+Never run `docker compose down -v` on the server: `-v` deletes the database volume.
+
+## Adding another project to the same server
+
+1. Give it its own folder `~/apps/<name>/` and its own Compose stack with
+   `name: <name>`, no public ports, and its web container on the external `edge`
+   network with a unique alias (`<name>-web`).
+2. Give it a route file `~/edge/caddy/sites/<name>.caddy`:
+   ```
+   other.example.com {
+       reverse_proxy <name>-web:80
+   }
+   ```
+   then `docker exec edge-caddy caddy reload --config /etc/caddy/Caddyfile`.
+3. Add its DNS A record at Hostinger. Caddy fetches its certificate on first visit.
+4. For push-to-deploy, copy this pattern: its own deploy keys, its own CI key with a
+   forced command pointing at its own deploy script.
 
 ## Files
 
-| File | Purpose |
-|---|---|
-| `docker-compose.yml` | The stack |
-| `.env.example` | Settings template; `init-env.sh` fills it |
-| `vps-setup.sh` | Fresh server: Docker + firewall |
-| `deploy.sh` | Deploy from the Mac over SSH, with releases and smoke test |
-| `build-images.sh` | amd64 images built on the Mac, saved to `dist/` |
-| `smoke-test.sh` | End-to-end check of a running stack |
-| `backup-db.sh` | Daily Postgres dump with pruning |
+| File | Runs on | Purpose |
+|---|---|---|
+| `docker-compose.yml` | server | STF38 stack (db, api, web) |
+| `edge/` | server (`~/edge`) | Shared proxy for all projects |
+| `edge-site.caddy` | server | STF38's route; `__DOMAIN__` filled from `.env` |
+| `server-deploy.sh` | server | Pull, build, route, smoke test, log |
+| `setup-cd.sh` | Mac | One-time keys, secrets, clone, first deploy |
+| `init-env.sh` | server | Fresh `.env` with random secrets |
+| `vps-setup.sh` | server (root) | Docker + firewall |
+| `smoke-test.sh` | anywhere | End-to-end check of a running stack |
+| `backup-db.sh` | server | Daily Postgres dump |

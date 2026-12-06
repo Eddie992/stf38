@@ -1,0 +1,28 @@
+# Shared edge proxy for EVERY project on the server. Lives in ~/edge on the server.
+# Owns ports 80/443, gets HTTPS certificates, and routes each domain to a project's
+# container over the shared "edge" Docker network. Projects add a file to sites/.
+name: edge
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: edge-caddy
+    restart: unless-stopped
+    ports:
+      - "${EDGE_HTTP_PORT:-80}:80"
+      - "${EDGE_HTTPS_PORT:-443}:443"
+      - "${EDGE_HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - ./caddy:/etc/caddy:ro       # Caddyfile + sites/*.caddy (one file per project)
+      - data:/data                  # certificates: never delete this volume
+      - config:/config
+    networks:
+      - edge
+
+networks:
+  edge:
+    name: edge
+
+volumes:
+  data:
+  config:

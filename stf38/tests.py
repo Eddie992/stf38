@@ -44,6 +44,10 @@ class ProductionSettingsTests(SimpleTestCase):
         self.assertEqual(s["proxies"], 1)
         self.assertEqual(s["proxy_header"], ["HTTP_X_FORWARDED_PROTO", "https"])
 
+    def test_proxy_chain_length_from_env(self):
+        s = load_settings(DJANGO_TRUST_PROXY="True", DJANGO_NUM_PROXIES="2")
+        self.assertEqual(s["proxies"], 2)
+
     def test_no_proxy_trust_by_default(self):
         s = load_settings()
         self.assertIsNone(s["proxies"])

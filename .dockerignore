@@ -1,0 +1,12 @@
+.git
+.venv
+.env
+.env.*
+!.env.example
+*.sqlite3
+.demo-seeded
+staticfiles
+**/__pycache__
+*.pyc
+.claude
+deploy

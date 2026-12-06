@@ -83,6 +83,9 @@ REST_FRAMEWORK = {
         'anon': os.environ.get('DJANGO_THROTTLE_ANON', '10/minute'),
         'user': os.environ.get('DJANGO_THROTTLE_USER', '300/minute'),
     },
+    # Behind a reverse proxy (Caddy) every request comes from the proxy's IP, so the
+    # throttles must read the client IP from X-Forwarded-For or everyone shares one bucket.
+    'NUM_PROXIES': 1 if os.environ.get('DJANGO_TRUST_PROXY') == 'True' else None,
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 50,
 }
@@ -141,7 +144,8 @@ DATABASES = {
     'default': dj_database_url.config(
         default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
         conn_max_age=600,
-        ssl_require=not DEBUG,
+        # Managed hosts (Railway) need SSL; a Postgres container on the same box does not.
+        ssl_require=os.environ.get('DATABASE_SSL_REQUIRE', str(not DEBUG)) == 'True',
     )
 }
 
@@ -197,4 +201,11 @@ CORS_ALLOWED_ORIGINS = os.environ.get(
 ).split(',')
 
 CORS_ALLOW_CREDENTIALS = True
+
+# Needed for the Django admin login when served over HTTPS on a custom domain.
+CSRF_TRUSTED_ORIGINS = [o for o in os.environ.get('CSRF_TRUSTED_ORIGINS', '').split(',') if o]
+
+if os.environ.get('DJANGO_TRUST_PROXY') == 'True':
+    # The proxy terminates TLS and says so in X-Forwarded-Proto.
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 

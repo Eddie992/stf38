@@ -119,3 +119,7 @@ env/
 venv.bak/
 .env.bak/
 .demo-seeded
+
+# Deploy artifacts
+deploy/backups/
+deploy/dist/

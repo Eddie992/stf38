@@ -17,3 +17,8 @@ Demo accounts (password `123456` for all):
 - Supervisor: `supervisor@demo.com` (manages employee@demo.com)
 - Others: `admin@`, `sup.ops@`, `emp2@`..`emp4@`, `pending@` (all `@demo.stf38.local`)
 Seed command: `python manage.py seed_demo [--reset]`. It only touches the demo accounts above.
+
+## Deploy with Docker (VPS)
+
+`deploy/` holds the production stack (Postgres + Django + Caddy with automatic HTTPS)
+and step-by-step instructions: see [deploy/README.md](deploy/README.md).

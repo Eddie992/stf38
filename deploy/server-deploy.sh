@@ -8,7 +8,7 @@
 #   ~/apps/stf38/src/stf38           git clone (backend + this deploy folder)
 #   ~/apps/stf38/src/stf-38-frontend git clone (frontend)
 #   ~/apps/stf38/deploy.log          one line per step, every deploy
-#   ~/edge/caddy/sites/stf38.caddy   this project's route on the shared edge proxy
+#   ~/edge/nginx/sites/stf38.conf    this project's route on the shared edge Nginx
 set -euo pipefail
 
 main() {
@@ -35,13 +35,10 @@ main() {
   log "building and starting"
   docker compose --env-file "$env_file" up -d --build --remove-orphans
 
-  # Route the domain on the shared edge proxy.
   local domain
   domain="$(sed -n 's/^DOMAIN=//p' "$env_file")"
   if [ -n "$domain" ]; then
-    sed "s/__DOMAIN__/$domain/" edge-site.caddy > "$HOME/edge/caddy/sites/stf38.caddy"
-    docker exec edge-caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null
-    log "edge route: $domain -> stf38-web"
+    route_on_edge "$domain" "$env_file"
   fi
 
   local port
@@ -55,6 +52,41 @@ main() {
   # Old image layers pile up with every build; remove the unused (dangling) ones.
   docker image prune -f >/dev/null
   log "deployed"
+}
+
+# Get the HTTPS certificate for the domain (first deploy only), then install the
+# route on the shared edge Nginx. The route is only kept if `nginx -t` accepts the
+# whole config, so a mistake here can never take the other projects' sites down.
+route_on_edge() {
+  local domain="$1" env_file="$2"
+  local edge="$HOME/edge" site="$HOME/edge/nginx/sites/stf38.conf"
+
+  if ! docker exec edge-nginx test -f "/etc/letsencrypt/live/$domain/fullchain.pem"; then
+    local email agree
+    email="$(sed -n 's/^LETSENCRYPT_EMAIL=//p' "$env_file")"
+    agree="$(sed -n 's/^LETSENCRYPT_AGREE_TOS=//p' "$env_file")"
+    if [ "$agree" != "yes" ] || [ -z "$email" ]; then
+      log "FAIL no certificate for $domain: set LETSENCRYPT_EMAIL and LETSENCRYPT_AGREE_TOS=yes in .env"
+      exit 1
+    fi
+    log "requesting certificate for $domain"
+    docker compose -f "$edge/docker-compose.yml" run --rm --entrypoint certbot certbot \
+      certonly --webroot -w /var/www/certbot -d "$domain" \
+      --email "$email" --agree-tos --no-eff-email --non-interactive \
+      || { log "FAIL certificate for $domain (does its DNS A record point at this server?)"; exit 1; }
+  fi
+
+  local backup=""
+  if [ -f "$site" ]; then backup="$(cat "$site")"; fi
+  sed "s/__DOMAIN__/$domain/g" edge-site.conf > "$site"
+  if docker exec edge-nginx nginx -t -q; then
+    docker exec edge-nginx nginx -s reload
+    log "edge route: https://$domain -> stf38-web"
+  else
+    if [ -n "$backup" ]; then printf '%s\n' "$backup" > "$site"; else : > "$site"; fi
+    log "FAIL edge config rejected by nginx -t; previous route restored"
+    exit 1
+  fi
 }
 
 # Wrapped in main so bash has read the whole script before git pull can replace it.

@@ -1,3 +1,0 @@
-# Edge proxy. Each project drops one file in sites/ and reloads:
-#   docker exec edge-caddy caddy reload --config /etc/caddy/Caddyfile
-import sites/*.caddy

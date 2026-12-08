@@ -29,7 +29,7 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       DATABASE_SSL_REQUIRE: "False"
       DJANGO_TRUST_PROXY: "True"
-      DJANGO_NUM_PROXIES: "2"   # edge Caddy -> web Caddy -> gunicorn
+      DJANGO_NUM_PROXIES: "2"   # edge nginx -> web nginx -> gunicorn
     depends_on:
       db:
         condition: service_healthy

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One-time setup of push-to-deploy, run from the Mac. Safe to re-run: every step skips if done.
-#   ./setup-cd.sh contabo stf38.example.com
+#   LETSENCRYPT_AGREE_TOS=yes ./setup-cd.sh contabo stf38.example.com you@example.com
+#   (the variable records that you accept the Let's Encrypt Subscriber Agreement)
 #
 # 1. Server gets two read-only GitHub deploy keys (one per repo) and clones both repos.
 # 2. Server gets ~/apps/stf38/.env with fresh secrets for the domain.
@@ -10,8 +11,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-host="${1:?usage: ./setup-cd.sh <ssh-host> [domain]}"
+host="${1:?usage: ./setup-cd.sh <ssh-host> [domain] [letsencrypt-email]}"
 domain="${2:-}"
+email="${3:-}"
 owner="Eddie992"
 repos=(stf38 stf-38-frontend)
 say() { printf '\n==> %s\n' "$*"; }
@@ -45,7 +47,7 @@ if [ -n "$domain" ]; then
   if ssh "$host" 'test -e ~/apps/stf38/.env'; then
     echo "exists; keeping it (secrets are never regenerated)"
   else
-    ssh "$host" "cd ~/apps/stf38/src/stf38/deploy && umask 077 && ./init-env.sh '$domain' > ~/apps/stf38/.env"
+    ssh "$host" "cd ~/apps/stf38/src/stf38/deploy && umask 077 && LETSENCRYPT_AGREE_TOS='${LETSENCRYPT_AGREE_TOS:-no}' ./init-env.sh '$domain' '$email' > ~/apps/stf38/.env"
     echo "created (mode 600)"
   fi
 else
@@ -81,11 +83,13 @@ if ! ssh "$host" 'docker info >/dev/null 2>&1'; then
   exit 0
 fi
 
-say "Server: shared edge proxy (~/edge)"
-ssh "$host" 'mkdir -p ~/edge/caddy/sites
+say "Server: shared edge (~/edge: nginx + certbot)"
+ssh "$host" 'set -e
   src=~/apps/stf38/src/stf38/deploy/edge
+  mkdir -p ~/edge/nginx/sites
   test -f ~/edge/docker-compose.yml || cp $src/docker-compose.yml ~/edge/
-  test -f ~/edge/caddy/Caddyfile || cp $src/caddy/Caddyfile ~/edge/caddy/
+  test -d ~/edge/nginx/conf.d || cp -R $src/nginx/conf.d ~/edge/nginx/
+  test -d ~/edge/nginx/snippets || cp -R $src/nginx/snippets ~/edge/nginx/
   cd ~/edge && docker compose up -d'
 
 if ssh "$host" 'test -e ~/apps/stf38/.env'; then

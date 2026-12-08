@@ -1,28 +1,42 @@
-# Shared edge proxy for EVERY project on the server. Lives in ~/edge on the server.
-# Owns ports 80/443, gets HTTPS certificates, and routes each domain to a project's
-# container over the shared "edge" Docker network. Projects add a file to sites/.
+# Shared edge for EVERY project on the server. Lives in ~/edge on the server.
+#   nginx   owns ports 80/443, terminates HTTPS, routes each domain to a project's
+#           container over the shared "edge" Docker network (one file per project in nginx/sites/)
+#   certbot renews Let's Encrypt certificates twice a day; nginx reloads every 6h to pick them up
+# New certificates are requested by each project's deploy script (see stf38 server-deploy.sh).
 name: edge
 
 services:
-  caddy:
-    image: caddy:2-alpine
-    container_name: edge-caddy
+  nginx:
+    image: nginx:1.30-alpine
+    container_name: edge-nginx
     restart: unless-stopped
     ports:
       - "${EDGE_HTTP_PORT:-80}:80"
       - "${EDGE_HTTPS_PORT:-443}:443"
-      - "${EDGE_HTTPS_PORT:-443}:443/udp"
     volumes:
-      - ./caddy:/etc/caddy:ro       # Caddyfile + sites/*.caddy (one file per project)
-      - data:/data                  # certificates: never delete this volume
-      - config:/config
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/snippets:/etc/nginx/snippets:ro
+      - ./nginx/sites:/etc/nginx/sites:ro
+      - letsencrypt:/etc/letsencrypt:ro
+      - acme:/var/www/certbot:ro
+    # Reload every 6h so renewed certificates are used (reload drops no connections).
+    command: ["/bin/sh", "-c", "while :; do sleep 6h & wait $${!}; nginx -s reload; done & exec nginx -g 'daemon off;'"]
     networks:
       - edge
+
+  certbot:
+    image: certbot/certbot:v5.10.0
+    container_name: edge-certbot
+    restart: unless-stopped
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - acme:/var/www/certbot
+    entrypoint: ["/bin/sh", "-c", "trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done"]
 
 networks:
   edge:
     name: edge
 
 volumes:
-  data:
-  config:
+  letsencrypt:   # certificates + Let's Encrypt account: never delete this volume
+  acme:          # HTTP-01 challenge files

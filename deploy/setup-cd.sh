@@ -40,6 +40,9 @@ for repo in "${repos[@]}"; do
   ssh "$host" "test -d ~/apps/stf38/src/$repo/.git \
     && echo '$repo: already cloned' \
     || git clone --quiet -b directory-branches git@github-$repo:$owner/$repo.git ~/apps/stf38/src/$repo"
+  # Later steps copy files from these clones (init-env, edge config): use the latest commit.
+  ssh "$host" "git -C ~/apps/stf38/src/$repo pull --quiet --ff-only origin directory-branches \
+    && git -C ~/apps/stf38/src/$repo log -1 --format='$repo at %h %s'"
 done
 
 if [ -n "$domain" ]; then

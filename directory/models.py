@@ -1,3 +1,4 @@
+import uuid
 from django.conf import settings
 from django.db import models
 from django.db.models.functions import Lower
@@ -21,6 +22,9 @@ class Branch(models.Model):
         ('Southern', 'Southern'),
     ]
 
+    # Random, permanent public identifier used in URLs and the API, so centres can't
+    # be enumerated by counting (/branches/1, /2, ...). The integer pk stays internal.
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     name = models.CharField(max_length=200, unique=True)
     kind = models.CharField(max_length=20, choices=KIND_CHOICES, default=KIND_SERVICE_CENTRE)
     town = models.CharField(max_length=120, blank=True, default='')

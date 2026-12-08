@@ -26,7 +26,7 @@ class OrderingTests(TestCase):
         self.officer = make_user('officer@x.com', 'supervisor')
         self.staff = make_user('staff@x.com')
         self.branch.officers.add(self.officer)
-        self.url = f'/api/directory/branches/{self.branch.id}/'
+        self.url = f'/api/directory/branches/{self.branch.public_id}/'
         self.c = client_for(self.officer)
 
     def upload(self, rows, **extra):

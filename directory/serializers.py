@@ -19,7 +19,7 @@ class BranchListSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Branch
-        fields = ('id', 'name', 'kind', 'town', 'region', 'main_phone',
+        fields = ('id', 'public_id', 'name', 'kind', 'town', 'region', 'main_phone',
                   'extension_count', 'last_updated', 'can_edit')
 
     def get_can_edit(self, obj):

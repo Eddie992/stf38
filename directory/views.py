@@ -91,8 +91,8 @@ class BranchListView(AuthedView):
 
 
 class BranchDetailView(AuthedView):
-    def get(self, request, pk):
-        branch = get_object_or_404(_branches_qs(), pk=pk)
+    def get(self, request, public_id):
+        branch = get_object_or_404(_branches_qs(), public_id=public_id)
         return Response(_branch_payload(branch, request))
 
 
@@ -101,8 +101,8 @@ class BranchDetailView(AuthedView):
 # ---------------------------------------------------------------------------
 
 class BranchExtensionListView(AuthedView):
-    def post(self, request, pk):
-        branch = get_object_or_404(Branch, pk=pk)
+    def post(self, request, public_id):
+        branch = get_object_or_404(Branch, public_id=public_id)
         if not can_edit_branch(request.user, branch):
             return FORBIDDEN
         ser = BranchExtensionSerializer(data=request.data, context={'branch': branch})
@@ -116,8 +116,8 @@ class BranchExtensionListView(AuthedView):
 class BranchExtensionOrderView(AuthedView):
     """PUT {"ids": [...]} with every extension id of the branch, in the new order."""
 
-    def put(self, request, pk):
-        branch = get_object_or_404(Branch, pk=pk)
+    def put(self, request, public_id):
+        branch = get_object_or_404(Branch, public_id=public_id)
         if not can_edit_branch(request.user, branch):
             return FORBIDDEN
         ids = request.data.get('ids')
@@ -131,13 +131,13 @@ class BranchExtensionOrderView(AuthedView):
 
 
 class BranchExtensionDetailView(AuthedView):
-    def _get(self, request, pk, ext_id):
-        branch = get_object_or_404(Branch, pk=pk)
+    def _get(self, request, public_id, ext_id):
+        branch = get_object_or_404(Branch, public_id=public_id)
         ext = get_object_or_404(BranchExtension, pk=ext_id, branch=branch)
         return branch, ext
 
-    def patch(self, request, pk, ext_id):
-        branch, ext = self._get(request, pk, ext_id)
+    def patch(self, request, public_id, ext_id):
+        branch, ext = self._get(request, public_id, ext_id)
         if not can_edit_branch(request.user, branch):
             return FORBIDDEN
         ser = BranchExtensionSerializer(ext, data=request.data, partial=True, context={'branch': branch})
@@ -148,8 +148,8 @@ class BranchExtensionDetailView(AuthedView):
 
     put = patch
 
-    def delete(self, request, pk, ext_id):
-        branch, ext = self._get(request, pk, ext_id)
+    def delete(self, request, public_id, ext_id):
+        branch, ext = self._get(request, public_id, ext_id)
         if not can_edit_branch(request.user, branch):
             return FORBIDDEN
         ext.delete()
@@ -169,8 +169,8 @@ class BranchImportView(AuthedView):
     """
     parser_classes = [MultiPartParser]
 
-    def post(self, request, pk):
-        branch = get_object_or_404(Branch, pk=pk)
+    def post(self, request, public_id):
+        branch = get_object_or_404(Branch, public_id=public_id)
         if not can_edit_branch(request.user, branch):
             return FORBIDDEN
         upload = request.FILES.get('file')
@@ -252,8 +252,8 @@ class TemplateView(AuthedView):
 
 
 class BranchExportView(AuthedView):
-    def get(self, request, pk):
-        branch = get_object_or_404(Branch, pk=pk)
+    def get(self, request, public_id):
+        branch = get_object_or_404(Branch, public_id=public_id)
         rows = [[e.position, e.extension, e.notes, LEVEL_LABELS[e.level]] for e in branch.extensions.all()]
         fmt = request.query_params.get('type', 'xlsx')
         return _file_response(rows, f'{slugify(branch.name)}-extensions', fmt)
@@ -269,10 +269,10 @@ class SupportedFormatsView(AuthedView):
 # ---------------------------------------------------------------------------
 
 class BranchOfficersView(AuthedView):
-    def get(self, request, pk):
+    def get(self, request, public_id):
         if not is_directory_admin(request.user):
             return Response({'error': 'Admins only.'}, status=status.HTTP_403_FORBIDDEN)
-        branch = get_object_or_404(Branch, pk=pk)
+        branch = get_object_or_404(Branch, public_id=public_id)
         candidates = (CustomUser.objects.filter(is_active=True, employee_profile__is_approved=True)
                       .select_related('employee_profile').order_by('first_name', 'last_name'))
         return Response({
@@ -280,10 +280,10 @@ class BranchOfficersView(AuthedView):
             'candidates': OfficerSerializer(candidates, many=True).data,
         })
 
-    def put(self, request, pk):
+    def put(self, request, public_id):
         if not is_directory_admin(request.user):
             return Response({'error': 'Admins only.'}, status=status.HTTP_403_FORBIDDEN)
-        branch = get_object_or_404(Branch, pk=pk)
+        branch = get_object_or_404(Branch, public_id=public_id)
         ids = request.data.get('user_ids')
         if not isinstance(ids, list) or not all(isinstance(i, int) for i in ids):
             return Response({'error': 'user_ids must be a list of user ids.'}, status=status.HTTP_400_BAD_REQUEST)

@@ -30,7 +30,7 @@ class Base(TestCase):
         self.officer = make_user('officer@x.com', 'supervisor')
         self.staff = make_user('staff@x.com')
         self.branch.officers.add(self.officer)
-        self.url = f'/api/directory/branches/{self.branch.id}/'
+        self.url = f'/api/directory/branches/{self.branch.public_id}/'
 
     def upload(self, user, data, name='ext.xlsx', **extra):
         f = SimpleUploadedFile(name, data)
@@ -89,11 +89,11 @@ class ManualEditTests(Base):
             self.assertEqual(c.post(self.url + 'extensions/', {'position': 'A', 'extension': '1'}, format='json').status_code, 403)
             self.assertEqual(c.patch(f'{self.url}extensions/{ext.id}/', {'extension': '9'}, format='json').status_code, 403)
             self.assertEqual(c.delete(f'{self.url}extensions/{ext.id}/').status_code, 403)
-        other_url = f'/api/directory/branches/{self.other.id}/extensions/'
+        other_url = f'/api/directory/branches/{self.other.public_id}/extensions/'
         self.assertEqual(client_for(self.officer).post(other_url, {'position': 'A', 'extension': '1'}, format='json').status_code, 403)
 
     def test_admin_can_edit_any_branch(self):
-        url = f'/api/directory/branches/{self.other.id}/extensions/'
+        url = f'/api/directory/branches/{self.other.public_id}/extensions/'
         self.assertEqual(client_for(self.admin).post(url, {'position': 'A', 'extension': '1'}, format='json').status_code, 201)
 
     def test_duplicate_position_rejected_case_insensitive(self):
@@ -155,7 +155,7 @@ class ImportTests(Base):
 
     def test_staff_and_other_officers_cannot_import(self):
         self.assertEqual(self.upload(self.staff, files.xlsx(ROWS)).status_code, 403)
-        self.url = f'/api/directory/branches/{self.other.id}/'
+        self.url = f'/api/directory/branches/{self.other.public_id}/'
         self.assertEqual(self.upload(self.officer, files.xlsx(ROWS)).status_code, 403)
         self.assertFalse(BranchExtension.objects.exists())
 

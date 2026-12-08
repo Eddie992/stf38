@@ -20,8 +20,15 @@ class CustomUserManager(BaseUserManager):
             raise ValueError('Superuser must have is_staff=True.')
         if extra_fields.get('is_superuser') is not True:
             raise ValueError('Superuser must have is_superuser=True.')
-        
-        return self.create_user(email, password, **extra_fields)
+        extra_fields.setdefault('is_verified', True)
+
+        user = self.create_user(email, password, **extra_fields)
+        # The app routes on employee_profile.role; without a profile a superuser
+        # made with `manage.py createsuperuser` lands on onboarding, not the admin pages.
+        EmployeeProfile.objects.get_or_create(
+            user=user, defaults={'role': 'admin', 'is_approved': True},
+        )
+        return user
     
 class CustomUser(AbstractUser):
     username = models.CharField(max_length=150, unique=True, null=True, blank=True)

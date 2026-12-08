@@ -1,3 +1,4 @@
+from django.core.cache import cache
 from django.test import TestCase
 from rest_framework.test import APIClient
 from rest_framework import status
@@ -28,6 +29,8 @@ class UserRegistrationViewTests(TestCase):
     def setUp(self):
         self.client = APIClient()
         self.url = '/api/user/register/'
+        # Throttle counters live in the cache and outlast a test; start each test fresh.
+        cache.clear()
 
     def test_registration_success(self):
         response = self.client.post(self.url, {
@@ -80,6 +83,8 @@ class LoginViewTests(TestCase):
     def setUp(self):
         self.client = APIClient()
         self.url = '/api/user/login/'
+        # Throttle counters live in the cache and outlast a test; start each test fresh.
+        cache.clear()
         self.user = make_user('login@test.com', password='Pass1234!')
 
     def test_login_success(self):

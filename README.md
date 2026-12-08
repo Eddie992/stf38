@@ -20,5 +20,5 @@ Seed command: `python manage.py seed_demo [--reset]`. It only touches the demo a
 
 ## Deploy with Docker (VPS)
 
-`deploy/` holds the production stack (Postgres + Django + Caddy with automatic HTTPS)
+`deploy/` holds the production stack (Postgres + Django + Nginx, Let's Encrypt HTTPS, push-to-deploy)
 and step-by-step instructions: see [deploy/README.md](deploy/README.md).
